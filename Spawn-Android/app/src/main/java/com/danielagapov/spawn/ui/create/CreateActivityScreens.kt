@@ -72,7 +72,12 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -441,12 +446,17 @@ fun WheelPicker(items: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
     val rowH = 40.dp
     val state = rememberLazyListState(initialFirstVisibleItemIndex = selected)
     val fling = rememberSnapFlingBehavior(state)
+    val scope = rememberCoroutineScope()
     val center by remember { derivedStateOf { state.firstVisibleItemIndex + if (state.firstVisibleItemScrollOffset > 60) 1 else 0 } }
     LaunchedEffect(state.isScrollInProgress) {
         if (!state.isScrollInProgress) {
+            // Let the list lay out first, so `center` reflects the scroll that just ended.
+            withFrameNanos { }
             val idx = center.coerceIn(0, items.lastIndex)
             if (idx != selected) onSelect(idx)
-            state.animateScrollToItem(idx)
+            // Only snap when off-center. Snapping an already-centered row still counts as a scroll, which
+            // restarted this effect in an endless loop and made taps on the wheel get eaten as "stop scrolling".
+            if (state.firstVisibleItemIndex != idx || state.firstVisibleItemScrollOffset != 0) state.animateScrollToItem(idx)
         }
     }
     LaunchedEffect(selected) { if (!state.isScrollInProgress && state.firstVisibleItemIndex != selected) state.scrollToItem(selected) }
@@ -456,7 +466,8 @@ fun WheelPicker(items: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
     ) {
         itemsIndexed(items) { i, s ->
             val dist = kotlin.math.abs(i - center)
-            Box(Modifier.height(rowH).fillMaxWidth().clickable { onSelect(i) }, contentAlignment = Alignment.Center) {
+            // Tapping a row scrolls it to the middle, and the settle effect above selects it.
+            Box(Modifier.height(rowH).fillMaxWidth().clickable { scope.launch { state.animateScrollToItem(i) } }, contentAlignment = Alignment.Center) {
                 Text(
                     s, style = onest(if (dist == 0) 22.sp else 17.sp, if (dist == 0) FontWeight.Medium else FontWeight.Normal),
                     color = SpawnTheme.colors.text.copy(alpha = when (dist) { 0 -> 1f; 1 -> 0.55f; else -> 0.25f }),
@@ -474,6 +485,9 @@ private fun LocationStep(vm: CreateActivityViewModel, bottomPadding: Dp) {
     ActivityLocationPicker(
         bottomPadding = bottomPadding,
         onBack = { vm.step = CreateStep.Time },
+        // Coming back to change something: open on the place already picked, like iOS.
+        initialLocation = vm.location,
+        startOnMap = vm.location != null,
         showProgress = true,
         onSelect = { location ->
             vm.location = location
@@ -488,6 +502,7 @@ internal fun ActivityLocationPicker(
     bottomPadding: Dp,
     onBack: () -> Unit,
     initialLocation: com.danielagapov.spawn.core.model.LocationDTO? = null,
+    startOnMap: Boolean = false,
     showProgress: Boolean = false,
     onSelect: (com.danielagapov.spawn.core.model.LocationDTO) -> Unit,
 ) {
@@ -495,7 +510,7 @@ internal fun ActivityLocationPicker(
     val me by UserLocation.location.collectAsState()
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Place>>(emptyList()) }
-    var pinMode by remember { mutableStateOf(false) }
+    var pinMode by remember { mutableStateOf(startOnMap && initialLocation != null) }
     val scope = rememberCoroutineScope()
     val start = initialLocation?.let { Point.fromLngLat(it.longitude, it.latitude) }
         ?: me?.let { Point.fromLngLat(it.longitude, it.latitude) }
@@ -571,8 +586,12 @@ internal fun ActivityLocationPicker(
                 Spacer(Modifier.height(14.dp))
                 PrimaryButton("Confirm Location", {
                     val c = viewport.cameraState?.center ?: start
+                    // Pin not moved off the place picked before: keep it (and its name) as is.
+                    val unmoved = initialLocation?.takeIf {
+                        kotlin.math.abs(it.latitude - c.latitude()) < 1e-5 && kotlin.math.abs(it.longitude - c.longitude()) < 1e-5
+                    }
                     scope.launch {
-                        onSelect(PlaceSearch.reverse(context, c.latitude(), c.longitude()).toLocation())
+                        onSelect(unmoved ?: PlaceSearch.reverse(context, c.latitude(), c.longitude()).toLocation())
                     }
                 })
                 if (showProgress) {
@@ -668,8 +687,18 @@ private fun ConfirmStep(vm: CreateActivityViewModel, bottomPadding: Dp) {
             }
             Spacer(Modifier.height(18.dp))
             Text(vm.effectiveTitle, style = onest(26.sp, FontWeight.Bold), color = SpawnTheme.colors.heading, textAlign = TextAlign.Center)
+            // Tap the place or the time to go back and change it.
+            val editLink = TextLinkStyles(SpanStyle(color = SpawnTheme.colors.textSecondary))
             Text(
-                "${Distance.shortLocation(vm.location?.name)} @ ${timeFmt.format(vm.startLocal)}${if (vm.dayOffset == 1) " tomorrow" else ""}",
+                buildAnnotatedString {
+                    withLink(LinkAnnotation.Clickable("location", editLink) { vm.step = CreateStep.Location }) {
+                        append(Distance.shortLocation(vm.location?.name))
+                    }
+                    append(" @ ")
+                    withLink(LinkAnnotation.Clickable("time", editLink) { vm.step = CreateStep.Time }) {
+                        append("${timeFmt.format(vm.startLocal)}${if (vm.dayOffset == 1) " tomorrow" else ""}")
+                    }
+                },
                 style = onest(15.sp), color = SpawnTheme.colors.textSecondary, textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(26.dp))
