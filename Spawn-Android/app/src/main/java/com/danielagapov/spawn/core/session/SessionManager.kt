@@ -4,11 +4,14 @@ import android.content.Context
 import com.danielagapov.spawn.core.model.AuthResponseDTO
 import com.danielagapov.spawn.core.model.BaseUserDTO
 import com.danielagapov.spawn.core.model.UserStatus
+import android.util.Log
 import com.danielagapov.spawn.core.network.NetworkModule
 import com.danielagapov.spawn.core.network.SpawnApi
+import com.danielagapov.spawn.core.network.SpawnJson
 import com.danielagapov.spawn.core.network.TokenStore
 import com.danielagapov.spawn.core.network.bodyOrThrow
 import com.danielagapov.spawn.core.util.ActivityColors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +22,8 @@ sealed interface AuthState {
     /** Splash: checking stored tokens with quick-sign-in. */
     data object Loading : AuthState
     data object SignedOut : AuthState
+    /** Has a saved session but couldn't check it (offline or server trouble) and has no saved account to show yet. */
+    data object Unreachable : AuthState
     /** Signed in but onboarding isn't finished (status != ACTIVE). */
     data class Onboarding(val user: BaseUserDTO, val status: UserStatus?) : AuthState
     data class SignedIn(val user: BaseUserDTO) : AuthState
@@ -60,21 +65,41 @@ object Spawn {
         api = NetworkModule.api(NetworkModule.okHttp(tokens) { signOutLocally() })
     }
 
+    /**
+     * Launch: check the saved tokens with quick-sign-in. Only a definitive "no" from the server signs the
+     * person out (TokenAuthenticator clears the tokens when the refresh token is rejected). Offline, timeouts
+     * and server errors keep the session and open the app with the saved account instead.
+     */
     suspend fun restoreSession() {
         if (!tokens.hasTokens) {
             _auth.value = AuthState.SignedOut
             return
         }
-        _auth.value = try {
+        try {
             val r = api.quickSignIn().bodyOrThrow()
             isOAuthUser = r.isOAuthUser ?: (r.user.provider != null && r.user.provider != "email")
-            stateFor(r)
+            saveSession(r)
+            _auth.value = stateFor(r)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            // Offline with tokens: stay signed out only if the server rejected us.
-            if (e is com.danielagapov.spawn.core.network.ApiException) tokens.clear()
-            AuthState.SignedOut
+            Log.w("Spawn", "quick-sign-in failed", e)
+            if (!tokens.hasTokens) {
+                _auth.value = AuthState.SignedOut
+                return
+            }
+            val saved = savedSession()
+            if (saved != null) isOAuthUser = saved.isOAuthUser ?: false
+            _auth.value = saved?.let(::stateFor) ?: AuthState.Unreachable
         }
     }
+
+    private fun saveSession(r: AuthResponseDTO) {
+        tokens.session = SpawnJson.encodeToString(AuthResponseDTO.serializer(), r.copy(isOAuthUser = isOAuthUser))
+    }
+
+    private fun savedSession(): AuthResponseDTO? =
+        tokens.session?.let { runCatching { SpawnJson.decodeFromString(AuthResponseDTO.serializer(), it) }.getOrNull() }
 
     /**
      * True for Google accounts, which have no Spawn password, so Settings hides Change Password
@@ -85,18 +110,20 @@ object Spawn {
 
     fun onAuthenticated(response: AuthResponseDTO, viaOAuth: Boolean) {
         isOAuthUser = response.isOAuthUser ?: viaOAuth
+        saveSession(response)
         _auth.value = stateFor(response)
     }
 
     fun updateUser(user: BaseUserDTO) {
         _auth.value = when (val s = _auth.value) {
-            is AuthState.SignedIn -> s.copy(user = user)
-            is AuthState.Onboarding -> s.copy(user = user)
+            is AuthState.SignedIn -> s.copy(user = user).also { saveSession(AuthResponseDTO(user, UserStatus.ACTIVE)) }
+            is AuthState.Onboarding -> s.copy(user = user).also { saveSession(AuthResponseDTO(user, s.status)) }
             else -> s
         }
     }
 
     fun completeOnboarding(user: BaseUserDTO) {
+        saveSession(AuthResponseDTO(user, UserStatus.ACTIVE))
         _auth.value = AuthState.SignedIn(user)
     }
 

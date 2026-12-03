@@ -40,7 +40,7 @@ class SpawnApplication : Application(), SingletonImageLoader.Factory {
                         hadUser = false
                         Push.onSignedOut()
                     }
-                    AuthState.Loading -> Unit
+                    AuthState.Loading, AuthState.Unreachable -> Unit
                 }
             }
         }
