@@ -10,8 +10,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +38,26 @@ enum class Tab(val route: String, val label: String, @DrawableRes val icon: Int,
 }
 
 val TabBarHeight = 72.dp
+
+/** Full-screen pages inside a tab (Add to Activity Type) hide the floating tab bar while they're open. */
+class TabBarVisibility {
+    private var hiders by mutableIntStateOf(0)
+    val visible: Boolean get() = hiders == 0
+    fun hide() { hiders++ }
+    fun show() { hiders-- }
+}
+
+val LocalTabBarVisibility = staticCompositionLocalOf { TabBarVisibility() }
+
+/** Hides the tab bar for as long as the calling page is on screen. */
+@Composable
+fun HideTabBar() {
+    val tabBar = LocalTabBarVisibility.current
+    DisposableEffect(tabBar) {
+        tabBar.hide()
+        onDispose { tabBar.show() }
+    }
+}
 
 /** Floating pill tab bar from Figma: translucent lavender, active tab gets a white tile. */
 @Composable

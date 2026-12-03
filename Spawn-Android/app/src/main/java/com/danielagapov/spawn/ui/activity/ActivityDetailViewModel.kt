@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.danielagapov.spawn.core.model.*
+import com.danielagapov.spawn.core.network.ApiException
 import com.danielagapov.spawn.core.network.bodyOrThrow
 import com.danielagapov.spawn.core.network.friendlyMessage
 import com.danielagapov.spawn.core.session.Spawn
@@ -78,11 +79,19 @@ class ActivityDetailViewModel : ViewModel() {
             try {
                 val updated = Spawn.api.toggleParticipation(a.id, me).bodyOrThrow()
                 activity = updated
+                // Home shows it now (or drops it after leaving).
                 Spawn.feedChanged()
             } catch (e: Exception) {
-                InAppBanners.error(e.friendlyMessage())
+                InAppBanners.error(toggleError(e))
             } finally { toggling = false }
         }
+    }
+
+    /** toggle-status answers 404 when this person has no invite to the activity (body "ActivityUser"), or it's gone ("Activity"). */
+    private fun toggleError(e: Exception): String = when {
+        e !is ApiException || e.code != 404 -> e.friendlyMessage()
+        e.body?.trim() == "\"Activity\"" -> "This activity was deleted."
+        else -> "You're not invited to this activity."
     }
 
     fun send(text: String) {
