@@ -10,6 +10,8 @@ import com.danielagapov.spawn.core.network.bodyOrThrow
 import com.danielagapov.spawn.core.network.friendlyMessage
 import com.danielagapov.spawn.core.session.Spawn
 import com.danielagapov.spawn.core.util.Dates
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -18,6 +20,9 @@ import java.time.ZoneId
 import java.util.UUID
 
 enum class CreateStep { Type, Time, Location, Confirm, Success }
+
+/** How far in the past an activity may start. */
+const val PAST_START_MINUTES = 60L
 
 enum class Duration(val label: String, val minutes: Long?) {
     Indefinite("Indefinite", null), TwoHours("2 hours", 120), OneHour("1 hour", 60), ThirtyMinutes("30 mins", 30),
@@ -66,7 +71,11 @@ class CreateActivityViewModel : ViewModel() {
 
     // Confirm step
     var participantLimit by mutableStateOf<Int?>(null)
+    /** Who gets invited: the type's friends unless changed on the confirm step. Sent as-is, never cut down to [friends]. */
     var invited by mutableStateOf<Set<String>>(emptySet())
+        private set
+    /** Set once invites are changed by hand; until then they follow the (freshly loaded) type. */
+    private var invitesEdited = false
     var note by mutableStateOf("")
 
     var submitting by mutableStateOf(false)
@@ -79,12 +88,45 @@ class CreateActivityViewModel : ViewModel() {
         load()
     }
 
+    private var loadJob: Job? = null
+
+    /**
+     * Types and friends, fresh on every visit to the flow: a friend added (or added to a type) a minute ago has
+     * to be invited. If a type is already picked, its invites follow the fresh copy.
+     */
     fun load() {
         val uid = Spawn.userId.ifEmpty { return }
-        viewModelScope.launch {
-            runCatching { Spawn.api.activityTypes(uid).bodyOrThrow() }.onSuccess { types = it.sortedWith(compareBy({ !it.isPinned }, { it.orderNum })) }
-            runCatching { Spawn.api.minimalFriends(uid).bodyOrThrow() }.onSuccess { friends = it }
+        if (loadJob?.isActive == true) return
+        loadJob = viewModelScope.launch {
+            val freshTypes = async { runCatching { Spawn.api.activityTypes(uid).bodyOrThrow() }.getOrNull() }
+            val freshFriends = async { runCatching { Spawn.api.minimalFriends(uid).bodyOrThrow() }.getOrNull() }
+            freshTypes.await()?.let { list ->
+                types = list.sortedWith(compareBy({ !it.isPinned }, { it.orderNum }))
+                selectedType = selectedType?.let { picked -> list.firstOrNull { it.id == picked.id } ?: picked }
+            }
+            freshFriends.await()?.let { friends = it }
+            if (hasOpenedTimeStep && !invitesEdited) invited = defaultInvites()
         }
+    }
+
+    /** The type's friends, or all friends when the type has none. */
+    private fun defaultInvites(): Set<String> {
+        val ids = selectedType?.associatedFriends?.map { it.id }.orEmpty()
+        return if (ids.isNotEmpty()) ids.toSet() else friends.map { it.id }.toSet()
+    }
+
+    /** Everyone the invite list can show: friends plus the type's friends (in case the friends list is a step behind). */
+    val invitable: List<MinimalFriendDTO>
+        get() = (friends + selectedType?.associatedFriends.orEmpty()).distinctBy { it.id }
+
+    fun toggleInvite(id: String) {
+        invitesEdited = true
+        invited = if (id in invited) invited - id else invited + id
+    }
+
+    fun setInvites(ids: Set<String>) {
+        invitesEdited = true
+        invited = ids
     }
 
     private fun resetTime() {
@@ -107,6 +149,7 @@ class CreateActivityViewModel : ViewModel() {
         location = null
         participantLimit = null
         invited = emptySet()
+        invitesEdited = false
         created = null
         error = null
         hasOpenedTimeStep = false
@@ -121,17 +164,10 @@ class CreateActivityViewModel : ViewModel() {
         }
         selectedType = t
         if (title.isBlank() && t != null) title = ""
-        val ids = t?.associatedFriends?.map { it.id }.orEmpty()
-        invited = if (ids.isNotEmpty()) ids.toSet() else friends.map { it.id }.toSet()
-        if (invited.isEmpty() && friends.isEmpty()) {
-            // friends may still be loading; fill in once they arrive
-            viewModelScope.launch {
-                runCatching { Spawn.api.minimalFriends(Spawn.userId).bodyOrThrow() }.onSuccess {
-                    friends = it
-                    if (invited.isEmpty()) invited = (ids.ifEmpty { it.map { f -> f.id } }).toSet()
-                }
-            }
-        }
+        invitesEdited = false
+        invited = defaultInvites()
+        // Friends or types may still be loading (or be a visit old); load() refreshes the invites when they land.
+        load()
         step = CreateStep.Time
     }
 
@@ -145,11 +181,25 @@ class CreateActivityViewModel : ViewModel() {
 
     fun durationIsValid(): Boolean = duration != Duration.Custom || customMinutes > 0
 
-    fun timeIsValid(): Boolean = startLocal.isAfter(LocalDateTime.now().minusMinutes(5))
+    /** Starting up to an hour ago is fine ("we're already here"); the backend takes the same window. */
+    fun timeIsValid(): Boolean = !startLocal.isBefore(LocalDateTime.now().minusMinutes(PAST_START_MINUTES))
+
+    /** A start in the last hour plus a short duration can end before it's even posted. */
+    fun endIsValid(): Boolean = durationMinutes?.takeIf { it > 0 }?.let { startLocal.plusMinutes(it).isAfter(LocalDateTime.now()) } ?: true
+
+    /** What's wrong with the picked time and length, if anything. */
+    fun timeError(): String? = when {
+        !timeIsValid() -> "Pick a start time within the last hour or later."
+        !endIsValid() -> "That would already be over. Pick a later time or a longer duration."
+        !durationIsValid() -> "Pick a length longer than 0 min."
+        else -> null
+    }
 
     fun submit() {
         if (submitting) return
         val loc = location ?: run { error = "Pick a location first."; return }
+        // The clock kept going while they picked a place.
+        timeError()?.let { error = it; return }
         submitting = true
         error = null
         viewModelScope.launch {

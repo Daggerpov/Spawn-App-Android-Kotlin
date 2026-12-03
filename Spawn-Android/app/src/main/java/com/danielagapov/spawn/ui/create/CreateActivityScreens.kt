@@ -108,7 +108,7 @@ import java.util.Locale
 /** The Activities tab: type → time → location → confirm → success (Figma "Create Activity Flow"). */
 @Composable
 fun CreateActivityFlow(vm: CreateActivityViewModel, onDone: () -> Unit, bottomPadding: Dp) {
-    LaunchedEffect(Unit) { if (vm.types.isEmpty()) vm.load() }
+    LaunchedEffect(Unit) { vm.load() }
     BackHandler(enabled = vm.step != CreateStep.Type && vm.step != CreateStep.Success) { vm.step = CreateStep.entries[vm.step.ordinal - 1] }
     var size by remember { mutableStateOf(IntSize.Zero) }
     // Where the tapped type card sits, so the time step grows out of it (like opening an app on iOS).
@@ -377,8 +377,9 @@ private fun TimeStep(vm: CreateActivityViewModel, bottomPadding: Dp) {
                     WheelPicker(listOf("AM", "PM"), if (vm.pm) 1 else 0, { vm.pm = it == 1 }, Modifier.width(64.dp))
                 }
             }
-            if (!vm.timeIsValid()) {
-                Text("That time has already passed today.", style = onest(13.sp), color = Palette.Red600, modifier = Modifier.padding(top = 6.dp))
+            val timeProblem = vm.timeError().takeIf { !vm.timeIsValid() || !vm.endIsValid() }
+            if (timeProblem != null) {
+                Text(timeProblem, style = onest(13.sp), color = Palette.Red600, modifier = Modifier.padding(top = 6.dp))
             }
             Spacer(Modifier.height(20.dp))
             SpawnTextField(vm.title, { vm.title = it.take(60) }, "Enter Activity Title", label = "Title")
@@ -400,7 +401,7 @@ private fun TimeStep(vm: CreateActivityViewModel, bottomPadding: Dp) {
             }
         }
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-            PrimaryButton("Next Step (Location)", { vm.step = CreateStep.Location }, enabled = vm.timeIsValid() && vm.durationIsValid())
+            PrimaryButton("Next Step (Location)", { vm.step = CreateStep.Location }, enabled = vm.timeError() == null)
             Spacer(Modifier.height(12.dp))
             StepIndicator(0)
         }
@@ -720,7 +721,7 @@ private fun ConfirmStep(vm: CreateActivityViewModel, bottomPadding: Dp) {
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Who’s invited", style = onest(15.sp, FontWeight.SemiBold), color = SpawnTheme.colors.text)
-                    val names = vm.friends.filter { it.id in vm.invited }.map { it.name?.split(" ")?.first() ?: it.username ?: "" }
+                    val names = vm.invitable.filter { it.id in vm.invited }.map { it.name?.split(" ")?.first() ?: it.username ?: "" }
                     Text(
                         if (names.isEmpty()) "Nobody yet — tap to pick friends" else names.take(4).joinToString(", ") + if (names.size > 4) " +${names.size - 4}" else "",
                         style = onest(13.sp), color = SpawnTheme.colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -752,14 +753,16 @@ private fun ConfirmStep(vm: CreateActivityViewModel, bottomPadding: Dp) {
             Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Invite friends", style = onest(20.sp, FontWeight.SemiBold), color = SpawnTheme.colors.heading, modifier = Modifier.weight(1f))
-                    TextButton({ vm.invited = if (vm.invited.size == vm.friends.size) emptySet() else vm.friends.map { it.id }.toSet() }) {
-                        Text(if (vm.invited.size == vm.friends.size) "Clear" else "Select all", color = Palette.Indigo500)
+                    val everyone = vm.invitable
+                    val allPicked = everyone.isNotEmpty() && everyone.all { it.id in vm.invited }
+                    TextButton({ vm.setInvites(if (allPicked) emptySet() else everyone.map { it.id }.toSet()) }) {
+                        Text(if (allPicked) "Clear" else "Select all", color = Palette.Indigo500)
                     }
                 }
-                if (vm.friends.isEmpty()) Text("Add friends from the Friends tab to invite them.", style = onest(14.sp), color = SpawnTheme.colors.textSecondary)
+                if (vm.invitable.isEmpty()) Text("Add friends from the Friends tab to invite them.", style = onest(14.sp), color = SpawnTheme.colors.textSecondary)
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                    items(vm.friends, key = { it.id }) { f ->
-                        Row(Modifier.fillMaxWidth().clickable { vm.invited = if (f.id in vm.invited) vm.invited - f.id else vm.invited + f.id }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    items(vm.invitable, key = { it.id }) { f ->
+                        Row(Modifier.fillMaxWidth().clickable { vm.toggleInvite(f.id) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Avatar(f.profilePicture, f.name ?: f.username, 40.dp)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {

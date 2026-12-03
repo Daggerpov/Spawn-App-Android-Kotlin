@@ -175,7 +175,8 @@ private fun MainScaffold(user: BaseUserDTO) {
     BackHandler(enabled = tab != Tab.Home && profileTarget == null) { tab = Tab.Home }
 
     Box(Modifier.fillMaxSize()) {
-        val bottomPad = TabBarHeight + 24.dp
+        // The tab bar floats above the system navigation bar, so content has to clear both.
+        val bottomPad = TabBarHeight + 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         when (tab) {
             Tab.Home -> HomeScreen(
                 user = user, vm = homeVm,
