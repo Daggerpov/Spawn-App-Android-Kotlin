@@ -162,6 +162,25 @@ class UserProfileViewModel : ViewModel() {
 
     fun typesContainingUser(): Set<String> = types.filter { t -> t.associatedFriends.any { it.id == user?.id } }.map { it.id }.toSet()
 
+    suspend fun loadTypeEditorFriends(): List<MinimalFriendDTO> = Spawn.api.minimalFriends(me).bodyOrThrow()
+
+    /** "New Activity Type" on Add to Activity Type: same request as the create flow's type editor. */
+    fun createType(title: String, icon: String, friends: List<MinimalFriendDTO>, onCreated: (String) -> Unit) = act {
+        val t = ActivityTypeDTO(
+            id = UUID.randomUUID().toString(),
+            title = title.trim(),
+            icon = icon.ifBlank { "⭐️" },
+            orderNum = (types.maxOfOrNull { it.orderNum } ?: -1) + 1,
+            ownerUserId = me,
+            associatedFriends = friends,
+            isPinned = false,
+        )
+        types = Spawn.api.updateActivityTypes(me, BatchActivityTypeUpdateDTO(listOf(t), emptyList())).bodyOrThrow()
+            .sortedWith(compareBy({ !it.isPinned }, { it.orderNum }))
+        Spawn.feedChanged()
+        onCreated(t.id)
+    }
+
     fun saveTypes(selected: Set<String>, onDone: () -> Unit) {
         val u = user ?: return
         val minimal = MinimalFriendDTO(u.id, u.username, u.name, u.profilePicture)

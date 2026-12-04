@@ -254,8 +254,10 @@ private fun TypeStep(vm: CreateActivityViewModel, bottomPadding: Dp, onCardTappe
         Spacer(Modifier.height(18.dp))
         Text("Press & hold to edit", style = onest(13.sp), color = SpawnTheme.colors.textSecondary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
-    if (creating) TypeEditor(null, vm, onDismiss = { creating = false })
-    editing?.let { t -> TypeEditor(t, vm, onDismiss = { editing = null }) }
+    if (creating) ActivityTypeEditor(null, vm::loadTypeEditorFriends, onSave = vm::createType, onDismiss = { creating = false })
+    editing?.let { t ->
+        ActivityTypeEditor(t, vm::loadTypeEditorFriends, onSave = { title, icon, friends -> vm.updateType(t, title, icon, friends) }, onDismiss = { editing = null })
+    }
     confirmDelete?.let { t ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
@@ -267,10 +269,18 @@ private fun TypeStep(vm: CreateActivityViewModel, bottomPadding: Dp, onCardTappe
     }
 }
 
-/** Create or manage an activity type: emoji, name and the friends it invites by default. */
+/**
+ * Create or manage an activity type: emoji, name and the friends it invites by default.
+ * Also opened from "Add to Activity Type" after accepting a friend request.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TypeEditor(existing: ActivityTypeDTO?, vm: CreateActivityViewModel, onDismiss: () -> Unit) {
+internal fun ActivityTypeEditor(
+    existing: ActivityTypeDTO?,
+    loadFriends: suspend () -> List<MinimalFriendDTO>,
+    onSave: (title: String, icon: String, friends: List<MinimalFriendDTO>) -> Unit,
+    onDismiss: () -> Unit,
+) {
     var title by remember { mutableStateOf(existing?.title ?: "") }
     var icon by remember { mutableStateOf(existing?.icon ?: "⭐️") }
     var people by remember { mutableStateOf(emptySet<String>()) }
@@ -280,7 +290,7 @@ private fun TypeEditor(existing: ActivityTypeDTO?, vm: CreateActivityViewModel, 
     LaunchedEffect(loadAttempt) {
         loadError = null
         try {
-            val friends = vm.loadTypeEditorFriends()
+            val friends = loadFriends()
             val savedIds = existing?.associatedFriends?.map { it.id }?.toSet()
             people = friends.mapNotNull { friend ->
                 friend.id.takeIf { savedIds == null || it in savedIds }
@@ -332,9 +342,7 @@ private fun TypeEditor(existing: ActivityTypeDTO?, vm: CreateActivityViewModel, 
             }
             Spacer(Modifier.height(16.dp))
             PrimaryButton(if (existing == null) "Create Type" else "Save", {
-                val selectedFriends = friends.orEmpty().filter { it.id in people }
-                if (existing == null) vm.createType(title, icon, selectedFriends)
-                else vm.updateType(existing, title, icon, selectedFriends)
+                onSave(title, icon, friends.orEmpty().filter { it.id in people })
                 onDismiss()
             }, enabled = title.isNotBlank() && friends != null)
         }

@@ -254,8 +254,8 @@ object NetworkModule {
         .create(SpawnApi::class.java)
 }
 
-/** Thrown for non-2xx responses so view models can show something human. */
-class ApiException(val code: Int, message: String) : Exception(message)
+/** Thrown for non-2xx responses so view models can show something human. [body] is the raw error body, if any. */
+class ApiException(val code: Int, message: String, val body: String? = null) : Exception(message)
 
 /** Unwraps a Retrofit response or throws [ApiException] with a friendly message. */
 fun <T> retrofit2.Response<T>.bodyOrThrow(): T {
@@ -274,7 +274,7 @@ fun <T> retrofit2.Response<T>.bodyOrThrow(): T {
         in 500..599 -> "Something went wrong on our end. Try again."
         else -> serverMessage ?: "Request failed (${code()})."
     }
-    throw ApiException(code(), msg)
+    throw ApiException(code(), msg, raw)
 }
 
 fun Throwable.friendlyMessage(): String = when (this) {

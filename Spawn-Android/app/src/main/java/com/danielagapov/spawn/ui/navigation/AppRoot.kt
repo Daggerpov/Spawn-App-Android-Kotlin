@@ -61,7 +61,8 @@ fun AppRoot() {
             is AuthState.Onboarding -> OnboardingFlow(s.status, isOAuthUser = Spawn.isOAuthUser)
             is AuthState.SignedIn -> key(s.user.id) {
                 val owner = remember(s.user.id) { signedInViewModels.forUser(s.user.id) }
-                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                val tabBar = remember(s.user.id) { TabBarVisibility() }
+                CompositionLocalProvider(LocalViewModelStoreOwner provides owner, LocalTabBarVisibility provides tabBar) {
                     MainScaffold(s.user)
                 }
             }
@@ -153,6 +154,7 @@ private fun MainScaffold(user: BaseUserDTO) {
     val createVm: CreateActivityViewModel = viewModel()
     val friendsVm: FriendsViewModel = viewModel()
     var profileTarget by remember { mutableStateOf<BaseUserDTO?>(null) }
+    val tabBar = LocalTabBarVisibility.current
 
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         UserLocation.refresh(context)
@@ -216,7 +218,7 @@ private fun MainScaffold(user: BaseUserDTO) {
         profileTarget?.let { p ->
             UserProfileScreen(p, onBack = { profileTarget = null; friendsVm.load() }, onOpenActivity = { openActivity = it }, bottomPadding = bottomPad)
         }
-        SpawnTabBar(
+        if (tabBar.visible) SpawnTabBar(
             tab, { profileTarget = null; tab = it }, Modifier.align(Alignment.BottomCenter),
             badges = mapOf(Tab.Friends to friendsVm.incoming.size).filterValues { it > 0 },
         )

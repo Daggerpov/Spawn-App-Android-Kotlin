@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.HowToReg
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -77,6 +78,8 @@ import com.danielagapov.spawn.ui.friends.UserActionsMenu
 import com.danielagapov.spawn.ui.theme.Palette
 import com.danielagapov.spawn.ui.theme.SpawnTheme
 import com.danielagapov.spawn.ui.theme.onest
+import com.danielagapov.spawn.ui.create.ActivityTypeEditor
+import com.danielagapov.spawn.ui.navigation.HideTabBar
 
 /** Another user's profile (Figma "View Friends profiles": Unadded / Request Sent / Requested / Friend). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -201,7 +204,7 @@ fun UserProfileScreen(
         }
     }
 
-    if (pickingTypes) AddToActivityTypePage(vm, user, bottomPadding, onDismiss = { pickingTypes = false })
+    if (pickingTypes) AddToActivityTypePage(vm, user, onDismiss = { pickingTypes = false })
     if (showAll) FriendActivitiesPage(vm, user.firstName, bottomPadding, onBack = { showAll = false }, onOpenActivity = onOpenActivity)
     vm.dayDate?.let { date -> FriendDayPage(date, vm.dayActivities, bottomPadding, onBack = { vm.dayDate = null }, onOpenActivity = onOpenActivity) }
 }
@@ -394,13 +397,18 @@ private fun LockedActivities(firstName: String) {
 
 /** Figma "Add Friend to Tag" (1434:6762): a full page to pick which of your activity types this friend belongs to. */
 @Composable
-private fun AddToActivityTypePage(vm: UserProfileViewModel, user: BaseUserDTO, bottomPadding: Dp, onDismiss: () -> Unit) {
+private fun AddToActivityTypePage(vm: UserProfileViewModel, user: BaseUserDTO, onDismiss: () -> Unit) {
     val c = SpawnTheme.colors
-    var selected by remember(vm.types) { mutableStateOf(vm.typesContainingUser()) }
+    // null until they tap something: follows the loaded types until then.
+    var picked by remember { mutableStateOf<Set<String>?>(null) }
+    val selected = picked ?: vm.typesContainingUser()
+    var creatingType by remember { mutableStateOf(false) }
     BackHandler(onBack = onDismiss)
+    // A full page: Save sits at the bottom, where the tab bar would be.
+    HideTabBar()
     Box(Modifier.fillMaxSize().background(c.background).clickable(remember { MutableInteractionSource() }, null) {}) {
         Column(
-            Modifier.fillMaxSize().statusBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = bottomPadding + 12.dp),
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
@@ -431,7 +439,7 @@ private fun AddToActivityTypePage(vm: UserProfileViewModel, user: BaseUserDTO, b
                             .clip(RoundedCornerShape(12.dp))
                             .background(if (on) Palette.Indigo500.copy(alpha = 0.15f) else c.typeButton)
                             .border(if (on) 1.5.dp else 0.dp, if (on) Palette.Indigo500 else Color.Transparent, RoundedCornerShape(12.dp))
-                            .clickable { selected = if (on) selected - t.id else selected + t.id }
+                            .clickable { picked = if (on) selected - t.id else selected + t.id }
                             .padding(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -444,9 +452,40 @@ private fun AddToActivityTypePage(vm: UserProfileViewModel, user: BaseUserDTO, b
                         Text(pluralStringResource(R.plurals.activity_people_count, count, count), style = onest(11.sp), color = c.textSecondary)
                     }
                 }
+                // Same dashed tile as the create flow's "Create New Activity".
+                item(key = "new-type") {
+                    Column(
+                        Modifier
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .drawBehind {
+                                drawRoundRect(
+                                    Palette.Gray300, style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f))),
+                                    cornerRadius = CornerRadius(12.dp.toPx()),
+                                )
+                            }
+                            .clickable { creatingType = true }
+                            .padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Box(Modifier.size(26.dp).clip(CircleShape).background(Palette.Green500), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("New Activity\nType", style = onest(12.sp, FontWeight.Medium), color = c.text, textAlign = TextAlign.Center)
+                    }
+                }
             }
             Spacer(Modifier.height(16.dp))
             PrimaryButton("Save", { vm.saveTypes(selected, onDismiss) }, loading = vm.busy)
         }
     }
+    if (creatingType) ActivityTypeEditor(
+        existing = null,
+        loadFriends = vm::loadTypeEditorFriends,
+        // Back here with the new type picked.
+        onSave = { title, icon, friends -> vm.createType(title, icon, friends) { id -> picked = selected + id } },
+        onDismiss = { creatingType = false },
+    )
 }
