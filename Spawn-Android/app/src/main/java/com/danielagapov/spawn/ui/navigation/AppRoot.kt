@@ -42,7 +42,10 @@ import com.danielagapov.spawn.ui.friends.FriendsTab
 import com.danielagapov.spawn.ui.friends.FriendsViewModel
 import com.danielagapov.spawn.ui.profile.MyProfileTab
 import com.danielagapov.spawn.ui.profile.UserProfileScreen
+import com.danielagapov.spawn.ui.components.EmptyState
+import com.danielagapov.spawn.ui.components.PrimaryButton
 import com.danielagapov.spawn.ui.theme.SpawnTheme
+import kotlinx.coroutines.launch
 
 @Composable
 fun AppRoot() {
@@ -53,6 +56,7 @@ fun AppRoot() {
         when (val s = auth) {
             AuthState.Loading -> Unit // system splash stays up
             AuthState.SignedOut -> AuthFlow()
+            AuthState.Unreachable -> UnreachableScreen()
             // Google sign-up responses leave user.provider empty, so go by how they signed in, not the provider field.
             is AuthState.Onboarding -> OnboardingFlow(s.status, isOAuthUser = Spawn.isOAuthUser)
             is AuthState.SignedIn -> key(s.user.id) {
@@ -61,6 +65,21 @@ fun AppRoot() {
                     MainScaffold(s.user)
                 }
             }
+        }
+    }
+}
+
+/** Launched offline (or while the server is down) before this device saved the account: still signed in, just waiting. */
+@Composable
+private fun UnreachableScreen() {
+    val scope = rememberCoroutineScope()
+    var retrying by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().systemBarsPadding(), contentAlignment = Alignment.Center) {
+        EmptyState("📡", "Can't reach Spawn", "You're still signed in. Check your connection and try again.") {
+            PrimaryButton("Try Again", {
+                retrying = true
+                scope.launch { Spawn.restoreSession(); retrying = false }
+            }, loading = retrying)
         }
     }
 }
