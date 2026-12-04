@@ -94,7 +94,7 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 
-private enum class ProfilePage { Main, Edit, Settings, Account, Appearance, PushNotifications, ChangePassword, Blocked, Calendar, Day }
+private enum class ProfilePage { Main, Edit, Settings, Account, Appearance, PushNotifications, ChangePassword, Blocked, Feedback, Calendar, Day }
 
 /** Profile tab (Figma "Your Profile", "Edit Profile", "Settings & Preferences"). */
 @Composable
@@ -106,7 +106,7 @@ fun MyProfileTab(user: BaseUserDTO, onOpenActivity: (FullFeedActivityDTO) -> Uni
     LaunchedEffect(vm.error) { vm.error?.let { InAppBanners.error(it); vm.error = null } }
     BackHandler(page != ProfilePage.Main) {
         page = when (page) {
-            ProfilePage.Account, ProfilePage.Appearance, ProfilePage.PushNotifications, ProfilePage.Blocked -> ProfilePage.Settings
+            ProfilePage.Account, ProfilePage.Appearance, ProfilePage.PushNotifications, ProfilePage.Blocked, ProfilePage.Feedback -> ProfilePage.Settings
             ProfilePage.ChangePassword -> ProfilePage.Account
             ProfilePage.Day -> dayBack
             else -> ProfilePage.Main
@@ -132,12 +132,14 @@ fun MyProfileTab(user: BaseUserDTO, onOpenActivity: (FullFeedActivityDTO) -> Uni
                 onAccount = { page = ProfilePage.Account }, onBlocked = { vm.loadBlocked(); page = ProfilePage.Blocked },
                 onAppearance = { page = ProfilePage.Appearance },
                 onPushNotifications = { page = ProfilePage.PushNotifications },
+                onFeedback = { page = ProfilePage.Feedback },
             )
             ProfilePage.Appearance -> AppearancePage(bottomPadding, onBack = { page = ProfilePage.Settings })
             ProfilePage.PushNotifications -> PushNotificationsPage(user.id, vm, bottomPadding) { page = ProfilePage.Settings }
             ProfilePage.Account -> AccountSettingsPage(vm, bottomPadding, onBack = { page = ProfilePage.Settings }, onChangePassword = { page = ProfilePage.ChangePassword })
             ProfilePage.ChangePassword -> ChangePasswordPage(vm, bottomPadding, onBack = { page = ProfilePage.Account })
             ProfilePage.Blocked -> BlockedUsersPage(vm, bottomPadding, onBack = { page = ProfilePage.Settings })
+            ProfilePage.Feedback -> FeedbackPage(vm, bottomPadding, onBack = { page = ProfilePage.Settings })
             ProfilePage.Calendar -> CalendarPage(vm, bottomPadding, onBack = { page = ProfilePage.Main }, onDay = { date, items -> openDay(date, items, ProfilePage.Calendar) })
             ProfilePage.Day -> DayActivitiesPage(vm, bottomPadding, onBack = { page = dayBack }, onOpenActivity = onOpenActivity)
         }
@@ -531,6 +533,7 @@ private fun OutlinedInput(
     imeAction: ImeAction = ImeAction.Default,
     onDone: (() -> Unit)? = null,
     keyboardType: KeyboardType = KeyboardType.Text,
+    minLines: Int = 1,
 ) {
     val c = SpawnTheme.colors
     Row(
@@ -543,6 +546,7 @@ private fun OutlinedInput(
             BasicTextField(
                 value, onChange,
                 singleLine = singleLine,
+                minLines = minLines,
                 textStyle = onest(16.sp).copy(color = c.text),
                 cursorBrush = SolidColor(Palette.Indigo500),
                 keyboardOptions = KeyboardOptions(imeAction = imeAction, keyboardType = keyboardType),
@@ -599,10 +603,10 @@ private fun SettingsPage(
     onBlocked: () -> Unit,
     onAppearance: () -> Unit,
     onPushNotifications: () -> Unit,
+    onFeedback: () -> Unit,
 ) {
     val c = SpawnTheme.colors
     val context = LocalContext.current
-    var feedbackOpen by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     fun open(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -614,9 +618,9 @@ private fun SettingsPage(
         "Preferences" to listOf(setting(Icons.Outlined.Brightness6, "Appearance", onClick = onAppearance)),
         "Notifications" to listOf(setting(Icons.Outlined.Notifications, "Push Notifications", onClick = onPushNotifications)),
         "Privacy & Safety" to listOf(setting(Icons.Outlined.Block, "Blocked users", onClick = onBlocked)),
+        // Same two rows as iOS: feedback goes through the in-app form, not email.
         "Contact Us" to listOf(
-            setting(Icons.Outlined.Feedback, "Send us feedback") { feedbackOpen = true },
-            setting(Icons.Outlined.ChatBubbleOutline, "Contact us") { open("mailto:spawnappmarketing@gmail.com?subject=Spawn%20Android") },
+            setting(Icons.Outlined.Feedback, "Send us feedback", onClick = onFeedback),
             setting(Icons.Outlined.StarRate, "Rate Spawn") {
                 open("market://details?id=${context.packageName}").onFailure { open("https://play.google.com/store/apps/details?id=${context.packageName}") }
             },
@@ -654,7 +658,6 @@ private fun SettingsPage(
             }
         }
     }
-    if (feedbackOpen) FeedbackDialog(onDismiss = { feedbackOpen = false }) { type, msg -> vm.sendFeedback(type, msg) { feedbackOpen = false } }
     if (confirmLogout) ConfirmDialog("Log out?", "You'll need to sign in again to see your activities.", "Log Out", { confirmLogout = false }) { confirmLogout = false; vm.logOut() }
 }
 
@@ -806,27 +809,67 @@ private fun SettingsRow(icon: ImageVector, label: String, danger: Boolean = fals
     }
 }
 
+/** iOS FeedbackView: type, message and an optional screenshot. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FeedbackDialog(onDismiss: () -> Unit, onSend: (FeedbackType, String) -> Unit) {
-    var type by remember { mutableStateOf(FeedbackType.GENERAL_FEEDBACK) }
-    var message by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Send us feedback", style = onest(18.sp, FontWeight.SemiBold)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(FeedbackType.BUG to "🐞 Bug", FeedbackType.FEATURE_REQUEST to "💡 Idea", FeedbackType.GENERAL_FEEDBACK to "💬 General").forEach { (t, l) ->
-                        FilterChip(type == t, { type = t }, label = { Text(l) })
-                    }
+private fun FeedbackPage(vm: MyProfileViewModel, bottomPadding: Dp, onBack: () -> Unit) {
+    val c = SpawnTheme.colors
+    val context = LocalContext.current
+    var type by rememberSaveable { mutableStateOf(FeedbackType.GENERAL_FEEDBACK) }
+    var message by rememberSaveable { mutableStateOf("") }
+    var image by rememberSaveable { mutableStateOf<Uri?>(null) }
+    // The system photo picker: no storage permission needed.
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) image = it }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        SubPageHeader("Send Feedback", onBack)
+        Column(
+            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
+                .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = bottomPadding + 16.dp),
+        ) {
+            FieldLabel("Feedback Type")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(FeedbackType.BUG to "🐞 Bug", FeedbackType.FEATURE_REQUEST to "💡 Idea", FeedbackType.GENERAL_FEEDBACK to "💬 General").forEach { (t, l) ->
+                    FilterChip(type == t, { type = t }, label = { Text(l) })
                 }
-                OutlinedTextField(message, { message = it }, placeholder = { Text("What's on your mind?") }, minLines = 4, modifier = Modifier.fillMaxWidth())
             }
-        },
-        confirmButton = { TextButton({ onSend(type, message) }, enabled = message.isNotBlank()) { Text("Send") } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
-    )
+            FieldLabel("Your Message")
+            OutlinedInput(message, { message = it }, "Share your thoughts, report a bug, or suggest a feature...", singleLine = false, minLines = 5)
+            FieldLabel("Attach Image (Optional)")
+            val picked = image
+            if (picked != null) {
+                Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, end = 8.dp)) {
+                    AsyncImage(
+                        picked, "Attached image", contentScale = ContentScale.Fit,
+                        modifier = Modifier.heightIn(max = 180.dp).clip(RoundedCornerShape(8.dp)),
+                    )
+                    Box(
+                        Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-10).dp).size(28.dp)
+                            .shadow(2.dp, CircleShape).clip(CircleShape).background(c.background)
+                            .clickable { image = null },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Filled.Cancel, "Remove image", tint = Palette.Red500, modifier = Modifier.size(28.dp)) }
+                }
+            } else {
+                Column(
+                    Modifier.align(Alignment.CenterHorizontally).width(180.dp).height(120.dp)
+                        .clip(RoundedCornerShape(8.dp)).border(1.dp, c.divider, RoundedCornerShape(8.dp))
+                        .clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(Icons.Outlined.Image, null, tint = c.heading, modifier = Modifier.size(40.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("Select Image", style = onest(14.sp, FontWeight.Medium), color = c.heading)
+                }
+            }
+            Spacer(Modifier.height(28.dp))
+            PrimaryButton(
+                "Submit Feedback", { vm.sendFeedback(context, type, message, image, onDone = onBack) },
+                enabled = message.isNotBlank(), loading = vm.sendingFeedback,
+            )
+        }
+    }
 }
 
 @Composable

@@ -357,6 +357,8 @@ data class FeedbackSubmissionDTO(
     val type: FeedbackType,
     val fromUserId: String? = null,
     val message: String,
+    /** Optional screenshot: base64 JPEG, same as iOS (the backend reads it as byte[] and stores it in S3). */
+    val imageData: String? = null,
 )
 
 @Serializable

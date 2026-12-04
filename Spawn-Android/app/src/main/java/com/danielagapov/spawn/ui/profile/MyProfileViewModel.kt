@@ -2,6 +2,7 @@ package com.danielagapov.spawn.ui.profile
 
 import android.content.Context
 import android.net.Uri
+import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -228,12 +229,28 @@ class MyProfileViewModel : ViewModel() {
         }
     }
 
-    fun sendFeedback(type: FeedbackType, message: String, onDone: () -> Unit) {
-        if (message.isBlank()) return
+    var sendingFeedback by mutableStateOf(false)
+        private set
+
+    /** iOS FeedbackViewModel: the optional screenshot goes along as a base64 JPEG, at most 1024px, quality 0.7. */
+    fun sendFeedback(context: Context, type: FeedbackType, message: String, image: Uri?, onDone: () -> Unit) {
+        if (message.isBlank() || sendingFeedback) return
+        sendingFeedback = true
         viewModelScope.launch {
-            runCatching { Spawn.api.feedback(FeedbackSubmissionDTO(type, me, message.trim())).bodyOrThrow() }
-                .onSuccess { toast = "Thanks for the feedback!"; onDone() }
-                .onFailure { error = it.friendlyMessage() }
+            try {
+                val imageData = image?.let { uri ->
+                    withContext(Dispatchers.IO) { Base64.encodeToString(compressPhoto(context, uri, quality = 70), Base64.NO_WRAP) }
+                }
+                Spawn.api.feedback(FeedbackSubmissionDTO(type, me, message.trim(), imageData)).bodyOrThrow()
+                toast = "Thanks for the feedback!"
+                onDone()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.friendlyMessage()
+            } finally {
+                sendingFeedback = false
+            }
         }
     }
 
