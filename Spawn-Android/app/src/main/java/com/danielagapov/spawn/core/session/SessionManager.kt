@@ -144,6 +144,10 @@ object Spawn {
         DeepLink.parse(uri)?.let { _pendingLink.value = it }
     }
 
+    fun handleLink(link: DeepLink?) {
+        if (link != null) _pendingLink.value = link
+    }
+
     fun consumeLink() { _pendingLink.value = null }
 
     private var returnToGetIn = false
@@ -177,9 +181,34 @@ sealed interface DeepLink {
     data class Activity(override val key: String) : DeepLink
     data class Profile(override val key: String) : DeepLink
 
+    /** Tap on a push about an activity: opens it (its chatroom for new messages) without joining it. */
+    data class PushActivity(override val key: String, val chat: Boolean) : DeepLink
+
+    /** Tap on a friend request / accepted push: opens the Friends tab. */
+    data object PushFriends : DeepLink {
+        override val key = "friends"
+    }
+
     companion object {
         private val uuid = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
         fun isUuid(s: String) = uuid.matches(s)
+
+        /**
+         * The screen a push opens, from the data the backend attaches ("type", "activityId"), like iOS's
+         * NotificationService.handleNotificationResponse. [data] reads one key, so it works for an FCM
+         * RemoteMessage's data map and for the launcher intent's extras alike.
+         */
+        fun fromPush(data: (String) -> String?): DeepLink? {
+            val type = data("type")?.trim()?.lowercase() ?: return null
+            if (type.startsWith("friend")) return PushFriends
+            val activityId = data("activityId")?.trim()?.takeIf(::isUuid) ?: return null
+            return when (type) {
+                "new_comment", "chat" -> PushActivity(activityId, chat = true)
+                "activity_invite", "activity_update", "activity_participation", "activity_participation_revoked" ->
+                    PushActivity(activityId, chat = false)
+                else -> null
+            }
+        }
 
         fun parse(uri: android.net.Uri?): DeepLink? {
             val segs = uri?.pathSegments?.filter { it.isNotBlank() } ?: return null

@@ -23,6 +23,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.danielagapov.spawn.core.push.Push
 import com.danielagapov.spawn.core.session.AuthState
+import com.danielagapov.spawn.core.session.DeepLink
 import com.danielagapov.spawn.core.session.Spawn
 import com.danielagapov.spawn.ui.navigation.AppRoot
 import com.danielagapov.spawn.ui.theme.AppearanceSettings
@@ -39,7 +40,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        Spawn.handleLink(intent.data)
+        openFrom(intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,7 +50,7 @@ class MainActivity : ComponentActivity() {
         if (Spawn.auth.value == AuthState.Loading) {
             lifecycleScope.launch { Spawn.restoreSession() }
         }
-        if (savedInstanceState == null) Spawn.handleLink(intent?.data)
+        if (savedInstanceState == null) openFrom(intent)
         lifecycleScope.launch {
             Spawn.auth.first { it is AuthState.SignedIn }
             maybeAskForNotifications()
@@ -73,6 +74,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** A share link, or the extras FCM puts on the launch intent when someone taps a push in the system tray. */
+    private fun openFrom(intent: Intent?) {
+        if (intent == null) return
+        val link = DeepLink.parse(intent.data) ?: DeepLink.fromPush { intent.getStringExtra(it) }
+        Spawn.handleLink(link)
     }
 
     /** Android 13+ needs runtime permission for notifications. Ask once, the first time someone is signed in. */

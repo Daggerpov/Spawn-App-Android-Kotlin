@@ -150,6 +150,8 @@ private fun MainScaffold(user: BaseUserDTO) {
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var openActivity by remember { mutableStateOf<FullFeedActivityDTO?>(null) }
+    /** Activity id whose drawer should start in its chatroom (a tapped new-message push). */
+    var openChatFor by remember { mutableStateOf<String?>(null) }
     val homeVm: HomeViewModel = viewModel()
     val createVm: CreateActivityViewModel = viewModel()
     val friendsVm: FriendsViewModel = viewModel()
@@ -179,9 +181,18 @@ private fun MainScaffold(user: BaseUserDTO) {
                 is DeepLink.Activity -> {
                     val id = if (DeepLink.isUuid(l.key)) l.key else Spawn.api.resolveActivityShareCode(l.key).bodyOrThrow().id
                     profileTarget = null
+                    openChatFor = null
                     openActivity = Spawn.api.activity(id, user.id, autoJoin = true).bodyOrThrow()
                     Spawn.feedChanged()
                 }
+                // A tapped push goes straight to its activity (the chatroom for a new message), without joining it
+                is DeepLink.PushActivity -> {
+                    val a = Spawn.api.activity(l.key, user.id).bodyOrThrow()
+                    profileTarget = null
+                    openChatFor = if (l.chat) a.id else null
+                    openActivity = a
+                }
+                DeepLink.PushFriends -> { profileTarget = null; openActivity = null; tab = Tab.Friends; friendsVm.load() }
                 is DeepLink.Profile -> {
                     val id = if (DeepLink.isUuid(l.key)) l.key else Spawn.api.resolveProfileShareCode(l.key).bodyOrThrow().id
                     if (id == user.id) { profileTarget = null; tab = Tab.Profile }
@@ -225,7 +236,12 @@ private fun MainScaffold(user: BaseUserDTO) {
     }
 
     openActivity?.let { a ->
-        ActivityDetailSheet(a, onDismiss = { openActivity = null }, onOpenProfile = openProfile, fromMap = tab == Tab.Map && profileTarget == null)
+        key(a.id, openChatFor == a.id) {
+            ActivityDetailSheet(
+                a, onDismiss = { openActivity = null; openChatFor = null }, onOpenProfile = openProfile,
+                startInChat = openChatFor == a.id, fromMap = tab == Tab.Map && profileTarget == null,
+            )
+        }
     }
 }
 

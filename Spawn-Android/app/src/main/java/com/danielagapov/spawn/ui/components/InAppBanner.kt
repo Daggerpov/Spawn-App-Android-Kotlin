@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.danielagapov.spawn.core.model.BaseUserDTO
+import com.danielagapov.spawn.core.session.DeepLink
 import com.danielagapov.spawn.core.session.Spawn
 import com.danielagapov.spawn.ui.theme.SpawnTheme
 import com.danielagapov.spawn.ui.theme.onest
@@ -58,6 +59,8 @@ data class BannerMessage(
     val text: String,
     val title: String? = null,
     val senderId: String? = null,
+    /** Where tapping a notification banner goes (a push's activity, chatroom or Friends tab). */
+    val link: DeepLink? = null,
     val id: Long = System.nanoTime(),
 )
 
@@ -76,13 +79,14 @@ object InAppBanners {
 
     fun error(text: String) { current = BannerMessage(BannerKind.Error, text) }
 
-    fun notification(title: String?, body: String?, senderId: String?) {
+    fun notification(title: String?, body: String?, senderId: String?, link: DeepLink? = null) {
         val text = body?.takeIf(String::isNotBlank) ?: title?.takeIf(String::isNotBlank) ?: return
         current = BannerMessage(
             BannerKind.Notification,
             text,
             title = title?.takeIf { it.isNotBlank() && it != text },
             senderId = senderId,
+            link = link,
         )
     }
 
@@ -185,7 +189,10 @@ private fun NotificationBanner(message: BannerMessage, statusBarInset: Boolean) 
             .clip(shape)
             .background(colors.surfaceMuted)
             .semantics { liveRegion = LiveRegionMode.Polite }
-            .clickable(onClickLabel = "Dismiss notification") { InAppBanners.dismiss(message.id) }
+            .clickable(onClickLabel = if (message.link != null) "Open notification" else "Dismiss notification") {
+                InAppBanners.dismiss(message.id)
+                Spawn.handleLink(message.link)
+            }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

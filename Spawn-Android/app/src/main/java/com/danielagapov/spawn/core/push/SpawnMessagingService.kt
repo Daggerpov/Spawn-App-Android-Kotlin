@@ -2,6 +2,7 @@ package com.danielagapov.spawn.core.push
 
 import androidx.core.content.ContextCompat
 import com.danielagapov.spawn.core.session.AuthState
+import com.danielagapov.spawn.core.session.DeepLink
 import com.danielagapov.spawn.core.session.Spawn
 import com.danielagapov.spawn.ui.components.InAppBanners
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -17,7 +18,10 @@ class SpawnMessagingService : FirebaseMessagingService() {
         val senderId = message.data["senderId"] ?: message.data["creatorId"] ?: message.data["receiverId"]
         ContextCompat.getMainExecutor(this).execute {
             if (Spawn.userId == user.id) {
-                InAppBanners.notification(notification.title, notification.body, senderId)
+                InAppBanners.notification(
+                    notification.title, notification.body, senderId,
+                    link = DeepLink.fromPush { message.data[it] },
+                )
                 Spawn.feedChanged()
             }
         }
