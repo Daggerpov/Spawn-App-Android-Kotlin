@@ -137,6 +137,7 @@ fun MapTab(activities: List<FullFeedActivityDTO>, onOpenActivity: (FullFeedActiv
     var threeD by rememberSaveable { mutableStateOf(false) }
     val shown = remember(activities, filter) { activities.filter { it.location != null && filter.matches(it) } }
     val scope = rememberCoroutineScope()
+    val colors = SpawnTheme.colors
 
     val viewport = rememberMapViewportState {
         val start = me?.let { Point.fromLngLat(it.longitude, it.latitude) }
@@ -241,7 +242,7 @@ fun MapTab(activities: List<FullFeedActivityDTO>, onOpenActivity: (FullFeedActiv
                 .width(48.dp)
                 .shadow(6.dp, RoundedCornerShape(8.dp))
                 .clip(RoundedCornerShape(8.dp))
-                .background(Color.White),
+                .background(colors.surface),
         ) {
             Box(
                 Modifier.size(48.dp).clickable {
@@ -252,8 +253,8 @@ fun MapTab(activities: List<FullFeedActivityDTO>, onOpenActivity: (FullFeedActiv
                     )
                 },
                 contentAlignment = Alignment.Center,
-            ) { Text("3D", style = onest(17.sp, if (threeD) FontWeight.Bold else FontWeight.Medium), color = if (threeD) Palette.Indigo600 else Palette.Gray800) }
-            HorizontalDivider(color = Palette.Gray100)
+            ) { Text("3D", style = onest(17.sp, if (threeD) FontWeight.Bold else FontWeight.Medium), color = if (threeD) colors.accent else colors.text) }
+            HorizontalDivider(color = colors.divider)
             Box(
                 Modifier.size(48.dp).clickable {
                     UserLocation.refresh(context)
@@ -265,15 +266,15 @@ fun MapTab(activities: List<FullFeedActivityDTO>, onOpenActivity: (FullFeedActiv
                     }
                 },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.NearMe, "My location", tint = Palette.Gray800, modifier = Modifier.size(22.dp)) }
+            ) { Icon(Icons.Outlined.NearMe, "My location", tint = colors.text, modifier = Modifier.size(22.dp)) }
         }
 
         if (shown.isEmpty()) {
             Text(
                 if (filter == TimeFilter.All) "No activities on the map yet" else "Nothing ${filter.label.lowercase()}",
-                style = onest(14.sp, FontWeight.Medium), color = Palette.Gray800,
+                style = onest(14.sp, FontWeight.Medium), color = colors.text,
                 modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 20.dp)
-                    .shadow(4.dp, RoundedCornerShape(100.dp)).clip(RoundedCornerShape(100.dp)).background(Color.White)
+                    .shadow(4.dp, RoundedCornerShape(100.dp)).clip(RoundedCornerShape(100.dp)).background(colors.surface)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
@@ -281,7 +282,7 @@ fun MapTab(activities: List<FullFeedActivityDTO>, onOpenActivity: (FullFeedActiv
         // Dimmed overlay + filter list (Figma "Open Filters")
         AnimatedVisibility(filtersOpen, enter = fadeIn(), exit = fadeOut()) {
             Box(
-                Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.55f))
+                Modifier.fillMaxSize().background(colors.background.copy(alpha = 0.55f))
                     .clickable(remember { MutableInteractionSource() }, null) { filtersOpen = false },
             )
         }
@@ -303,12 +304,13 @@ fun MapTab(activities: List<FullFeedActivityDTO>, onOpenActivity: (FullFeedActiv
 
 @Composable
 private fun FilterPill(label: String, selected: Boolean, wide: Boolean, onClick: () -> Unit) {
+    val colors = SpawnTheme.colors
     Row(
         Modifier
             .then(if (wide) Modifier.width(166.dp) else Modifier)
             .shadow(6.dp, RoundedCornerShape(100.dp))
             .clip(RoundedCornerShape(100.dp))
-            .background(Color.White)
+            .background(colors.surface)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,
@@ -318,7 +320,7 @@ private fun FilterPill(label: String, selected: Boolean, wide: Boolean, onClick:
             Box(Modifier.size(10.dp).clip(CircleShape).background(Palette.HappeningNow))
             Spacer(Modifier.width(8.dp))
         }
-        Text(label, style = onest(16.sp, FontWeight.Medium), color = Palette.Gray900)
+        Text(label, style = onest(16.sp, FontWeight.Medium), color = colors.text)
     }
 }
 
