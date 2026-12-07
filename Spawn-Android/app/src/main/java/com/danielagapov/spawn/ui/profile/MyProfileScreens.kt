@@ -76,6 +76,7 @@ import coil3.compose.AsyncImage
 import com.danielagapov.spawn.BuildConfig
 import com.danielagapov.spawn.core.model.*
 import com.danielagapov.spawn.ui.components.Avatar
+import com.danielagapov.spawn.ui.components.disabledBrandColor
 import com.danielagapov.spawn.ui.components.EmptyState
 import com.danielagapov.spawn.ui.components.PrimaryButton
 import com.danielagapov.spawn.ui.components.SpawnTextField
@@ -463,7 +464,7 @@ private fun EditProfile(user: BaseUserDTO, vm: MyProfileViewModel, bottomPadding
             Box(
                 Modifier
                     .clip(RoundedCornerShape(4.dp))
-                    .background(if (changed) Palette.Indigo500 else Palette.Indigo100)
+                    .background(if (changed) Palette.Indigo500 else disabledBrandColor())
                     .clickable(enabled = changed && !vm.saving) {
                         if (newInterest.isNotBlank()) addInterest()
                         vm.save(context, name, username, bio, interests, instagram, whatsapp, photo, onClose)
@@ -471,7 +472,7 @@ private fun EditProfile(user: BaseUserDTO, vm: MyProfileViewModel, bottomPadding
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
                 if (vm.saving) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                else Text("Save", style = onest(16.sp, FontWeight.Medium), color = if (changed) Color.White else Palette.Indigo300)
+                else Text("Save", style = onest(16.sp, FontWeight.Medium), color = Color.White)
             }
         }
         Spacer(Modifier.height(20.dp))

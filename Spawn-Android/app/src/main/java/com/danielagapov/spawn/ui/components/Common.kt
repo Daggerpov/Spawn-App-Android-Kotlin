@@ -121,6 +121,13 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, onClick: (() -> 
     }
 }
 
+/**
+ * The brand color a disabled button keeps under its white label, dimmed (iOS: accent at 0.6 opacity). Dimming
+ * more in dark mode keeps it distinct from the enabled color there; less in light mode keeps the white label legible.
+ */
+@Composable
+fun disabledBrandColor(): Color = Palette.Indigo500.copy(alpha = if (SpawnTheme.colors.isDark) 0.55f else 0.7f)
+
 @Composable
 fun PrimaryButton(
     text: String,
@@ -132,8 +139,10 @@ fun PrimaryButton(
     leading: ImageVector? = null,
 ) {
     val shape = RoundedCornerShape(16.dp)
+    // Disabled keeps the brand color, dimmed, under the same white label (iOS: accent at 0.6 opacity). It used to
+    // switch to light gray, which left the white label nearly invisible in light mode and a pale bar in dark mode.
     val bg = if (brush != null && enabled) Modifier.background(brush, shape) else Modifier.background(
-        if (enabled) Palette.Indigo500 else Palette.Gray200, shape
+        if (enabled) Palette.Indigo500 else disabledBrandColor(), shape
     )
     Box(
         modifier
