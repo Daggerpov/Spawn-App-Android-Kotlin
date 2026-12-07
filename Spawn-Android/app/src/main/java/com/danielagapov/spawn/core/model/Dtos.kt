@@ -166,13 +166,19 @@ data class ActivityPartialUpdateDTO(
     val location: LocationDTO? = null,
 )
 
+/**
+ * A person in a short list: an activity type's friends, and the mutual friends the backend sends with
+ * suggestions, search results and friend requests (a 3-person preview) or GET users/{id}/mutual-friends/{otherId} (everyone).
+ */
 @Serializable
 data class MinimalFriendDTO(
     val id: String,
     val username: String? = null,
     val name: String? = null,
     val profilePicture: String? = null,
-)
+) {
+    fun toBase() = BaseUserDTO(id = id, username = username, profilePicture = profilePicture, name = name)
+}
 
 @Serializable
 data class ActivityTypeDTO(
@@ -216,6 +222,8 @@ data class FetchFriendRequestDTO(
     val id: String,
     val senderUser: BaseUserDTO,
     val mutualFriendCount: Int? = null,
+    /** Up to 3 of the mutual friends. Empty from servers that don't send it yet. */
+    val mutualFriends: List<MinimalFriendDTO> = emptyList(),
 )
 
 @Serializable
@@ -258,6 +266,8 @@ data class RecommendedFriendUserDTO(
     val bio: String? = null,
     val email: String? = null,
     val mutualFriendCount: Int? = null,
+    /** Up to 3 of the mutual friends. Empty from servers that don't send it yet. */
+    val mutualFriends: List<MinimalFriendDTO> = emptyList(),
     val relationshipStatus: UserRelationshipType? = null,
     val pendingFriendRequestId: String? = null,
 ) {
@@ -272,6 +282,8 @@ data class SearchResultUserDTO(
     val user: BaseUserDTO,
     val relationshipType: UserRelationshipType,
     val mutualFriendCount: Int? = null,
+    /** Up to 3 of the mutual friends (only for RECOMMENDED_FRIEND results). Empty from servers that don't send it yet. */
+    val mutualFriends: List<MinimalFriendDTO> = emptyList(),
     val friendRequestId: String? = null,
 )
 

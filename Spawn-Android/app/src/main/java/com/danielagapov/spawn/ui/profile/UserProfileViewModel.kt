@@ -24,6 +24,8 @@ class UserProfileViewModel : ViewModel() {
     var socials by mutableStateOf<UserSocialMediaDTO?>(null); private set
     var activities by mutableStateOf<List<FullFeedActivityDTO>>(emptyList()); private set
     var types by mutableStateOf<List<ActivityTypeDTO>>(emptyList()); private set
+    /** Everyone you and this person are both friends with. Only loaded for people you aren't friends with yet. */
+    var mutualFriends by mutableStateOf<List<MinimalFriendDTO>>(emptyList()); private set
     var loading by mutableStateOf(false); private set
     var busy by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null)
@@ -83,7 +85,7 @@ class UserProfileViewModel : ViewModel() {
     fun load(target: BaseUserDTO) {
         if (user?.id != target.id) {
             user = target
-            interests = emptyList(); socials = null; activities = emptyList()
+            interests = emptyList(); socials = null; activities = emptyList(); mutualFriends = emptyList()
             month = YearMonth.now(); calendar = emptyList(); dayDate = null
         }
         viewModelScope.launch {
@@ -92,11 +94,20 @@ class UserProfileViewModel : ViewModel() {
             val i = async { runCatching { Spawn.api.interests(target.id).bodyOrThrow() } }
             val s = async { runCatching { Spawn.api.socialMedia(target.id).bodyOrThrow() } }
             val a = async { runCatching { Spawn.api.profileActivities(target.id, me).bodyOrThrow() } }
-            u.await().onSuccess { user = it; if (isFriend) loadCalendar() }.onFailure { error = it.friendlyMessage() }
+            u.await().onSuccess { user = it; if (isFriend) loadCalendar() else loadMutualFriends(it.id) }.onFailure { error = it.friendlyMessage() }
             i.await().onSuccess { interests = it }
             s.await().onSuccess { socials = it }
             a.await().onSuccess { activities = it }
             loading = false
+        }
+    }
+
+    /** The section just stays hidden when this fails (older server, offline): it's a nicety, not worth an error banner. */
+    private fun loadMutualFriends(id: String) {
+        if (id == me) return
+        viewModelScope.launch {
+            runCatching { Spawn.api.mutualFriends(me, id).bodyOrThrow() }
+                .onSuccess { if (user?.id == id) mutualFriends = it.filter { f -> f.id != me } }
         }
     }
 
