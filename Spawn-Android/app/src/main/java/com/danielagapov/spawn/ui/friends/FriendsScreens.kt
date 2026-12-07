@@ -130,7 +130,7 @@ private fun FriendsMain(
                     item { Spacer(Modifier.height(8.dp)); ListHeader("Suggested Friends", null) {} }
                     items(suggestions.take(8), key = { "s" + it.id }) { r ->
                         val u = r.toBase()
-                        UserRow(u, subtitle = r.mutualFriendCount?.takeIf { it > 0 }?.let { "${u.handle} • $it mutual" }, onClick = { onOpenProfile(u) }) { AddButton(vm, u.id) }
+                        UserRow(u, onClick = { onOpenProfile(u) }, mutualFriendCount = r.mutualFriendCount, mutualFriends = r.mutualFriends, onOpenProfile = onOpenProfile) { AddButton(vm, u.id) }
                     }
                 }
             }
@@ -191,7 +191,15 @@ private fun ListHeader(title: String, action: String?, onAction: () -> Unit) {
 
 /** Figma "UserListItem": 36dp avatar, name + @handle, trailing control. */
 @Composable
-fun UserRow(user: BaseUserDTO, onClick: () -> Unit, subtitle: String? = null, trailing: @Composable RowScope.() -> Unit = {}) {
+fun UserRow(
+    user: BaseUserDTO,
+    onClick: () -> Unit,
+    subtitle: String? = null,
+    mutualFriendCount: Int? = null,
+    mutualFriends: List<MinimalFriendDTO> = emptyList(),
+    onOpenProfile: (BaseUserDTO) -> Unit = {},
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
     val c = SpawnTheme.colors
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 2.dp),
@@ -202,6 +210,7 @@ fun UserRow(user: BaseUserDTO, onClick: () -> Unit, subtitle: String? = null, tr
         Column(Modifier.weight(1f)) {
             Text(user.displayName, style = onest(14.sp, FontWeight.SemiBold), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle ?: user.handle, style = onest(12.sp), color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            MutualFriendsLine(mutualFriendCount ?: 0, mutualFriends, onOpenProfile)
         }
         Spacer(Modifier.width(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = trailing)
@@ -381,7 +390,7 @@ private fun FriendSearch(vm: FriendsViewModel, onOpenProfile: (BaseUserDTO) -> U
                 val others = vm.results.filter { it.user.id !in friendIds }
                 if (vm.searching && vm.results.isEmpty()) item { LoadingBox() }
                 items(others, key = { "x" + it.user.id }) { r ->
-                    UserRow(r.user, subtitle = r.mutualFriendCount?.takeIf { it > 0 }?.let { "${r.user.handle} • $it mutual" }, onClick = { onOpenProfile(r.user) }) {
+                    UserRow(r.user, onClick = { onOpenProfile(r.user) }, mutualFriendCount = r.mutualFriendCount, mutualFriends = r.mutualFriends, onOpenProfile = onOpenProfile) {
                         AddButton(vm, r.user.id)
                     }
                 }
@@ -449,8 +458,10 @@ private fun FriendRequestsPage(vm: FriendsViewModel, onOpenProfile: (BaseUserDTO
                 items(vm.incoming, key = { "i" + it.id }) { r ->
                     UserRow(
                         r.senderUser,
-                        subtitle = r.mutualFriendCount?.takeIf { it > 0 }?.let { "${r.senderUser.handle} • $it mutual" },
                         onClick = { onOpenProfile(r.senderUser) },
+                        mutualFriendCount = r.mutualFriendCount,
+                        mutualFriends = r.mutualFriends,
+                        onOpenProfile = onOpenProfile,
                     ) {
                         SmallButton("Accept", { vm.accept(r) }, filled = true)
                         SmallButton("Remove", { vm.reject(r) })

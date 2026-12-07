@@ -121,6 +121,10 @@ interface SpawnApi {
     @DELETE("users/friends/{userId}/{friendId}")
     suspend fun removeFriend(@Path("userId") userId: String, @Path("friendId") friendId: String): Response<Unit>
 
+    /** Everyone [userId] and [otherUserId] are both friends with (the list endpoints only carry a 3-person preview). */
+    @GET("users/{userId}/mutual-friends/{otherUserId}")
+    suspend fun mutualFriends(@Path("userId") userId: String, @Path("otherUserId") otherUserId: String): Response<List<MinimalFriendDTO>>
+
     @GET("friend-requests/incoming/{id}")
     suspend fun incomingFriendRequests(@Path("id") id: String): Response<List<FetchFriendRequestDTO>>
 

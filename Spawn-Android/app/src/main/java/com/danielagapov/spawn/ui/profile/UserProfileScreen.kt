@@ -74,6 +74,7 @@ import com.danielagapov.spawn.ui.components.ErrorBanner
 import com.danielagapov.spawn.ui.components.PrimaryButton
 import com.danielagapov.spawn.ui.components.UserAvatar
 import com.danielagapov.spawn.ui.friends.ConfirmDialog
+import com.danielagapov.spawn.ui.friends.MutualFriendsSection
 import com.danielagapov.spawn.ui.friends.UserActionsMenu
 import com.danielagapov.spawn.ui.theme.Palette
 import com.danielagapov.spawn.ui.theme.SpawnTheme
@@ -89,6 +90,7 @@ fun UserProfileScreen(
     onBack: () -> Unit,
     onOpenActivity: (FullFeedActivityDTO) -> Unit,
     bottomPadding: Dp,
+    onOpenProfile: (BaseUserDTO) -> Unit = {},
     vm: UserProfileViewModel = viewModel(key = "profile-${target.id}"),
 ) {
     val context = LocalContext.current
@@ -147,7 +149,10 @@ fun UserProfileScreen(
             }
             Spacer(Modifier.height(16.dp))
             RelationshipButtons(vm)
-
+            if (!vm.isFriend && vm.mutualFriends.isNotEmpty()) {
+                Spacer(Modifier.height(24.dp))
+                MutualFriendsSection(vm.mutualFriends, onOpenProfile)
+            }
 
             Spacer(Modifier.height(28.dp))
             InterestsCard(vm.interests, vm.socials, showSocials = vm.isFriend, firstName = user.firstName, modifier = Modifier.padding(horizontal = 32.dp))

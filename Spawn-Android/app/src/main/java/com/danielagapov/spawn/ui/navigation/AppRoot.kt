@@ -156,6 +156,9 @@ private fun MainScaffold(user: BaseUserDTO) {
     val createVm: CreateActivityViewModel = viewModel()
     val friendsVm: FriendsViewModel = viewModel()
     var profileTarget by remember { mutableStateOf<BaseUserDTO?>(null) }
+    /** Profiles left behind by opening someone's profile from another profile (a mutual friend), so Back returns to them. */
+    var profileBackStack by remember { mutableStateOf<List<BaseUserDTO>>(emptyList()) }
+    LaunchedEffect(profileTarget) { if (profileTarget == null) profileBackStack = emptyList() }
     val tabBar = LocalTabBarVisibility.current
 
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -168,8 +171,14 @@ private fun MainScaffold(user: BaseUserDTO) {
 
     val openProfile: (BaseUserDTO) -> Unit = { u ->
         openActivity = null
+        profileBackStack = emptyList()
         if (u.id == user.id) { profileTarget = null; tab = Tab.Profile }
         else profileTarget = u
+    }
+    val openProfileFromProfile: (BaseUserDTO) -> Unit = { u ->
+        val current = profileTarget
+        if (u.id == user.id || current == null) openProfile(u)
+        else { profileBackStack = profileBackStack + current; profileTarget = u }
     }
 
     // Open getspawn.com links (activity drawer or profile), resolving share codes like iOS does
@@ -227,7 +236,20 @@ private fun MainScaffold(user: BaseUserDTO) {
             Tab.Profile -> MyProfileTab(user, onOpenActivity = { openActivity = it }, bottomPadding = bottomPad)
         }
         profileTarget?.let { p ->
-            UserProfileScreen(p, onBack = { profileTarget = null; friendsVm.load() }, onOpenActivity = { openActivity = it }, bottomPadding = bottomPad)
+            key(p.id) {
+                UserProfileScreen(
+                    p,
+                    onBack = {
+                        val previous = profileBackStack.lastOrNull()
+                        profileBackStack = profileBackStack.dropLast(1)
+                        profileTarget = previous
+                        friendsVm.load()
+                    },
+                    onOpenActivity = { openActivity = it },
+                    bottomPadding = bottomPad,
+                    onOpenProfile = openProfileFromProfile,
+                )
+            }
         }
         if (tabBar.visible) SpawnTabBar(
             tab, { profileTarget = null; tab = it }, Modifier.align(Alignment.BottomCenter),
