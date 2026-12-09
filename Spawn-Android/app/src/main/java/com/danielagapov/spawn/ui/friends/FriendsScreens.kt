@@ -13,7 +13,6 @@ import com.danielagapov.spawn.ui.components.InAppBanners
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -50,9 +49,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.danielagapov.spawn.BuildConfig
 import com.danielagapov.spawn.core.model.*
 import com.danielagapov.spawn.core.network.friendlyMessage
+import com.danielagapov.spawn.core.util.ShareLinks
 import com.danielagapov.spawn.ui.activity.ReportDialog
 import com.danielagapov.spawn.ui.components.EmptyState
 import com.danielagapov.spawn.ui.components.ErrorBanner
@@ -92,6 +91,7 @@ private fun FriendsMain(
     onSearch: () -> Unit,
     onRequests: () -> Unit,
 ) {
+    val context = LocalContext.current
     var showAllFriends by rememberSaveable { mutableStateOf(false) }
     var showAllRecent by rememberSaveable { mutableStateOf(false) }
     PullToRefreshBox(isRefreshing = false, onRefresh = { vm.load() }, modifier = Modifier.fillMaxSize()) {
@@ -101,7 +101,8 @@ private fun FriendsMain(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item { RequestsBanner(vm.incoming.size, onRequests) }
-            item { Spacer(Modifier.height(8.dp)); SearchBarButton(onSearch); Spacer(Modifier.height(8.dp)) }
+            item { Spacer(Modifier.height(8.dp)); SearchBarButton(onSearch) }
+            item { InviteFriendsButton { inviteFriendsToSpawn(context) }; Spacer(Modifier.height(8.dp)) }
             vm.error?.let { e -> item { ErrorBanner(e) { vm.error = null; vm.load() } } }
 
             if (vm.loading && vm.friends.isEmpty()) {
@@ -176,6 +177,24 @@ private fun SearchBarButton(onClick: () -> Unit) {
         Icon(Icons.Default.Search, null, tint = c.text, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
         Text("Search for friends...", style = onest(16.sp, FontWeight.Medium), color = c.text)
+    }
+}
+
+@Composable
+private fun InviteFriendsButton(onClick: () -> Unit) {
+    val c = SpawnTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .border(1.dp, c.text, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.IosShare, null, tint = c.text, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Invite friends to Spawn", style = onest(16.sp, FontWeight.Medium), color = c.text)
     }
 }
 
@@ -321,21 +340,19 @@ fun ConfirmDialog(title: String, message: String, confirm: String, onDismiss: ()
     )
 }
 
-fun profileUrl(user: BaseUserDTO) = "${BuildConfig.SHARE_BASE_URL}/profile/${user.id}"
-
-fun copyProfileUrl(context: Context, user: BaseUserDTO) {
+fun copyProfileUrl(context: Context, user: BaseUserDTO) = ShareLinks.launch {
+    val url = ShareLinks.profileUrl(user.id)
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("Spawn profile", profileUrl(user)))
+    cm.setPrimaryClip(ClipData.newPlainText("Spawn profile", url))
     // Android 13+ already confirms copies with its own clipboard popup
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) InAppBanners.success("Profile link copied")
 }
 
-fun shareProfile(context: Context, user: BaseUserDTO) {
-    val text = "Check out ${user.displayName} (${user.handle}) on Spawn! ${profileUrl(user)}"
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text)
-    }, "Share profile"))
+fun shareProfile(context: Context, user: BaseUserDTO) = ShareLinks.launch {
+    ShareLinks.sendText(context, ShareLinks.profileText(user.displayName, user.handle, ShareLinks.profileUrl(user.id)), "Share profile")
 }
+
+fun inviteFriendsToSpawn(context: Context) = ShareLinks.sendText(context, ShareLinks.APP_INVITE_TEXT, "Invite friends to Spawn")
 
 // region Search (Figma "Friends List - Search" / "Empty Search")
 @Composable

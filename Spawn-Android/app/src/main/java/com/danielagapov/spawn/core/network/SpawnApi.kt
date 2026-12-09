@@ -232,5 +232,11 @@ interface SpawnApi {
 
     @GET("share/profile/{code}")
     suspend fun resolveProfileShareCode(@Path("code") code: String): Response<IdDTO>
+
+    @POST("share/activity/{id}")
+    suspend fun createActivityShareLink(@Path("id") id: String): Response<ShareCodeDTO>
+
+    @POST("share/profile/{id}")
+    suspend fun createProfileShareLink(@Path("id") id: String): Response<ShareCodeDTO>
     // endregion
 }

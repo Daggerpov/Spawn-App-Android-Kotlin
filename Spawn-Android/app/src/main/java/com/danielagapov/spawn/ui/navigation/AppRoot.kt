@@ -24,12 +24,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.danielagapov.spawn.core.model.BaseUserDTO
 import com.danielagapov.spawn.core.model.FullFeedActivityDTO
+import com.danielagapov.spawn.core.model.ParticipationStatus
 import com.danielagapov.spawn.core.model.UserStatus
 import com.danielagapov.spawn.core.session.AuthState
 import com.danielagapov.spawn.core.session.DeepLink
+import com.danielagapov.spawn.core.network.ApiException
 import com.danielagapov.spawn.core.network.bodyOrThrow
-import com.danielagapov.spawn.core.network.friendlyMessage
+import com.danielagapov.spawn.core.network.isNetworkFailure
 import com.danielagapov.spawn.core.session.Spawn
+import com.danielagapov.spawn.core.util.ActivityStatus
 import com.danielagapov.spawn.core.util.UserLocation
 import com.danielagapov.spawn.ui.map.MapTab
 import com.danielagapov.spawn.ui.create.CreateActivityFlow
@@ -145,6 +148,14 @@ private fun OnboardingFlow(status: UserStatus?, isOAuthUser: Boolean) {
     }
 }
 
+/** What to tell the user when a share or push link can't be opened: gone, offline, or something else. */
+private fun linkFailureMessage(link: DeepLink, error: Throwable): String = when {
+    error is ApiException && (error.code == 404 || error.code == 410) ->
+        if (link is DeepLink.Profile) "This profile is no longer available" else "This activity is no longer available"
+    error.isNetworkFailure() -> "Couldn't open that link. Check your connection and try again."
+    else -> "Couldn't open that link. Try again in a bit."
+}
+
 @Composable
 private fun MainScaffold(user: BaseUserDTO) {
     val context = LocalContext.current
@@ -191,8 +202,12 @@ private fun MainScaffold(user: BaseUserDTO) {
                     val id = if (DeepLink.isUuid(l.key)) l.key else Spawn.api.resolveActivityShareCode(l.key).bodyOrThrow().id
                     profileTarget = null
                     openChatFor = null
-                    openActivity = Spawn.api.activity(id, user.id, autoJoin = true).bodyOrThrow()
-                    Spawn.feedChanged()
+                    val a = Spawn.api.activity(id, user.id).bodyOrThrow()
+                    // Opening a live activity's link joins it, but never an ended one, your own, or one you're already in
+                    val joins = ActivityStatus.of(a) != ActivityStatus.Past && a.creatorUser.id != user.id &&
+                        a.isSelfOwned != true && a.participationStatus != ParticipationStatus.PARTICIPATING
+                    openActivity = if (joins) runCatching { Spawn.api.activity(id, user.id, autoJoin = true).bodyOrThrow() }.getOrDefault(a) else a
+                    if (joins) Spawn.feedChanged()
                 }
                 // A tapped push goes straight to its activity (the chatroom for a new message), without joining it
                 is DeepLink.PushActivity -> {
@@ -204,11 +219,12 @@ private fun MainScaffold(user: BaseUserDTO) {
                 DeepLink.PushFriends -> { profileTarget = null; openActivity = null; tab = Tab.Friends; friendsVm.load() }
                 is DeepLink.Profile -> {
                     val id = if (DeepLink.isUuid(l.key)) l.key else Spawn.api.resolveProfileShareCode(l.key).bodyOrThrow().id
+                    openActivity = null
                     if (id == user.id) { profileTarget = null; tab = Tab.Profile }
                     else { tab = Tab.Friends; profileTarget = Spawn.api.getUser(id, user.id).bodyOrThrow() }
                 }
             }
-        }.onFailure { InAppBanners.error("Couldn't open that link: ${it.friendlyMessage()}") }
+        }.onFailure { InAppBanners.error(linkFailureMessage(l, it)) }
         }
     }
 

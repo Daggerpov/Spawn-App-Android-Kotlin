@@ -56,13 +56,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
-import com.danielagapov.spawn.BuildConfig
 import com.danielagapov.spawn.R
 import com.danielagapov.spawn.core.model.*
 import com.danielagapov.spawn.core.session.Spawn
 import com.danielagapov.spawn.core.util.ActivityStatus
 import com.danielagapov.spawn.core.util.Dates
 import com.danielagapov.spawn.core.util.Distance
+import com.danielagapov.spawn.core.util.ShareLinks
 import com.danielagapov.spawn.core.util.UserLocation
 import com.danielagapov.spawn.ui.components.*
 import com.danielagapov.spawn.ui.theme.ActivityPalette
@@ -209,12 +209,8 @@ fun openDirections(context: Context, loc: LocationDTO) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
 }
 
-fun shareActivity(context: Context, a: FullFeedActivityDTO) {
-    val url = "${BuildConfig.SHARE_BASE_URL}/activity/${a.id}"
-    val text = "Join me for ${a.title ?: "an activity"} on Spawn! $url"
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text)
-    }, "Share activity"))
+fun shareActivity(context: Context, a: FullFeedActivityDTO) = ShareLinks.launch {
+    ShareLinks.sendText(context, ShareLinks.activityText(a.title, ShareLinks.activityUrl(a.id)), "Share activity")
 }
 
 fun openInMaps(context: Context, loc: LocationDTO) {
@@ -286,6 +282,7 @@ private fun DetailPage(
         Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             val going = vm.isGoing
+            val ended = ActivityStatus.of(a) == ActivityStatus.Past
             Row(
                 Modifier
                     .weight(1f)
@@ -293,7 +290,7 @@ private fun DetailPage(
                     .shadow(6.dp, RoundedCornerShape(14.dp))
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color.White)
-                    .clickable(enabled = !vm.isOwner) { vm.toggleParticipation() },
+                    .clickable(enabled = !vm.isOwner && !ended) { vm.toggleParticipation() },
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -302,12 +299,12 @@ private fun DetailPage(
                 } else {
                     Icon(
                         if (going) Icons.Outlined.CheckCircle else Icons.Outlined.StarOutline, null,
-                        tint = if (going) Palette.Green600 else accent, modifier = Modifier.size(20.dp),
+                        tint = if (going) Palette.Green600 else if (ended) Palette.Gray300 else accent, modifier = Modifier.size(20.dp),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        when { vm.isOwner -> "Hosting"; going -> "Going"; vm.isFull -> "Full"; else -> "Spawn In!" },
-                        style = onest(17.sp, FontWeight.SemiBold), color = if (going) Palette.Green600 else accent,
+                        when { vm.isOwner -> "Hosting"; ended -> "Ended"; going -> "Going"; vm.isFull -> "Full"; else -> "Spawn In!" },
+                        style = onest(17.sp, FontWeight.SemiBold), color = if (going) Palette.Green600 else if (ended) Palette.Gray300 else accent,
                     )
                 }
             }
