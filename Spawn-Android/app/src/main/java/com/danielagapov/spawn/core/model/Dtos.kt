@@ -386,7 +386,7 @@ data class NotificationPreferencesDTO(
 )
 
 @Serializable
-data class ShareCodeDTO(val shareCode: String? = null)
+data class ShareCodeDTO(val shareCode: String? = null, val shareUrl: String? = null)
 
 @Serializable
 data class IdDTO(val id: String)

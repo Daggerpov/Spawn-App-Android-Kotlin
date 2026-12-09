@@ -37,13 +37,23 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Share links: https://getspawn.com/activity/{id} and /profile/{id} -->
+            <!-- Share links: https://getspawn.com/activity/{id or code} and /profile/{id or code}; /a/ and /p/ are the web's short forms -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="getspawn.com" android:pathPrefix="/activity" />
-                <data android:scheme="https" android:host="getspawn.com" android:pathPrefix="/profile" />
+                <data android:scheme="https" android:host="getspawn.com" android:pathPrefix="/activity/" />
+                <data android:scheme="https" android:host="getspawn.com" android:pathPrefix="/profile/" />
+                <data android:scheme="https" android:host="getspawn.com" android:pathPrefix="/a/" />
+                <data android:scheme="https" android:host="getspawn.com" android:pathPrefix="/p/" />
+            </intent-filter>
+            <!-- spawn://activity/{id or code} and spawn://profile/{id or code} (iOS's scheme; the web's "Open in app" links) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="spawn" android:host="activity" />
+                <data android:scheme="spawn" android:host="profile" />
             </intent-filter>
         </activity>
 

@@ -174,7 +174,7 @@ object Spawn {
         }
 }
 
-/** https://getspawn.com/activity/{id or share code} and /profile/{id or share code} (iOS DeepLinkManager). */
+/** https://getspawn.com/activity/{id or share code} and /profile/{id or share code}, or spawn://activity/... (iOS DeepLinkManager). */
 sealed interface DeepLink {
     val key: String
 
@@ -210,12 +210,24 @@ sealed interface DeepLink {
             }
         }
 
-        fun parse(uri: android.net.Uri?): DeepLink? {
-            val segs = uri?.pathSegments?.filter { it.isNotBlank() } ?: return null
-            if (segs.size < 2) return null
-            return when (segs[0]) {
-                "activity" -> Activity(segs[1])
-                "profile" -> Profile(segs[1])
+        fun parse(uri: android.net.Uri?): DeepLink? =
+            if (uri == null) null else parse(uri.scheme, uri.host, uri.pathSegments.orEmpty())
+
+        /**
+         * https://getspawn.com/activity/x (or the /a/x alias) and spawn://activity/x, where the host is the kind
+         * and the first path segment the key. Profiles are /profile/ and /p/ the same way.
+         */
+        fun parse(scheme: String?, host: String?, pathSegments: List<String>): DeepLink? {
+            val segs = pathSegments.filter { it.isNotBlank() }
+            val (kind, key) = if (scheme.equals("spawn", ignoreCase = true)) {
+                host to segs.getOrNull(0)
+            } else {
+                segs.getOrNull(0) to segs.getOrNull(1)
+            }
+            if (key.isNullOrBlank()) return null
+            return when (kind?.lowercase()) {
+                "activity", "a" -> Activity(key)
+                "profile", "p" -> Profile(key)
                 else -> null
             }
         }

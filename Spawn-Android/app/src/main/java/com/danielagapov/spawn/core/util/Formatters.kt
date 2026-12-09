@@ -116,6 +116,7 @@ sealed class ActivityStatus(val text: String) {
 
     companion object {
         fun of(a: FullFeedActivityDTO, now: Instant = Instant.now()): ActivityStatus {
+            if (a.isExpired == true) return Past
             val start = Dates.parse(a.startTime) ?: return HappeningNow
             val end = Dates.parse(a.endTime)
             if (end != null && now >= end) return Past

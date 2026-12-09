@@ -277,6 +277,13 @@ fun <T> retrofit2.Response<T>.bodyOrThrow(): T {
     throw ApiException(code(), msg, raw)
 }
 
+/** True when the request never reached the server (offline, DNS, timeout, or a session refresh that couldn't connect). */
+fun Throwable.isNetworkFailure(): Boolean = when (this) {
+    is SessionRefreshUnavailable -> !serverError
+    is java.io.IOException -> true
+    else -> false
+}
+
 fun Throwable.friendlyMessage(): String = when (this) {
     is ApiException -> message ?: "Something went wrong."
     is SessionRefreshUnavailable -> if (serverError) "Something went wrong on our end. Try again." else cause?.friendlyMessage() ?: "You're offline. Check your connection."
