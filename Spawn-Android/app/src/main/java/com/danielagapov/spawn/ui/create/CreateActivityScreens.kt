@@ -519,6 +519,13 @@ internal fun ActivityLocationPicker(
     val me by UserLocation.location.collectAsState()
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Place>>(emptyList()) }
+    // Places picked before, newest first; shown when nothing is typed (empty until the first pick).
+    val recents = remember { RecentLocations.load(context) }
+    // Every way of picking a place goes through here so it lands in the recents.
+    val pick: (com.danielagapov.spawn.core.model.LocationDTO) -> Unit = { location ->
+        RecentLocations.record(context, location)
+        onSelect(location)
+    }
     var pinMode by remember { mutableStateOf(startOnMap && initialLocation != null) }
     val scope = rememberCoroutineScope()
     val start = initialLocation?.let { Point.fromLngLat(it.longitude, it.latitude) }
@@ -534,10 +541,7 @@ internal fun ActivityLocationPicker(
     }
     LaunchedEffect(query, me) {
         delay(300)
-        results = if (query.isBlank()) {
-            // Nearby suggestions when nothing's typed yet
-            PlaceSearch.nearby(context, me)
-        } else PlaceSearch.search(context, query, me)
+        results = if (query.isBlank()) emptyList() else PlaceSearch.search(context, query, me)
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -600,7 +604,7 @@ internal fun ActivityLocationPicker(
                         kotlin.math.abs(it.latitude - c.latitude()) < 1e-5 && kotlin.math.abs(it.longitude - c.longitude()) < 1e-5
                     }
                     scope.launch {
-                        onSelect(unmoved ?: PlaceSearch.reverse(context, c.latitude(), c.longitude()).toLocation())
+                        pick(unmoved ?: PlaceSearch.reverse(context, c.latitude(), c.longitude()).toLocation())
                     }
                 })
                 if (showProgress) {
@@ -636,15 +640,23 @@ internal fun ActivityLocationPicker(
                         PlaceRow(Icons.Outlined.NearMe, "Current Location", if (me != null) "Use where you are now" else "Location is off", null) {
                             me?.let { l ->
                                 scope.launch {
-                                    onSelect(PlaceSearch.reverse(context, l.latitude, l.longitude)
-                                        .toLocation().copy(name = "Current Location"))
+                                    val here = PlaceSearch.reverse(context, l.latitude, l.longitude).toLocation()
+                                    // The activity keeps the "Current Location" name; the recents keep the address.
+                                    RecentLocations.record(context, here)
+                                    onSelect(here.copy(name = "Current Location"))
                                 }
                             }
                         }
                     }
+                    if (query.isBlank()) {
+                        items(recents) { l ->
+                            val dist = Distance.between(me, l)?.removeSuffix(" away")
+                            PlaceRow(Icons.Outlined.History, l.name.substringBefore(", "), l.name.substringAfter(", ", ""), dist) { pick(l) }
+                        }
+                    }
                     items(results) { p ->
                         val dist = Distance.between(me, p.toLocation())?.removeSuffix(" away")
-                        PlaceRow(Icons.Outlined.Place, p.name, p.address, dist) { onSelect(p.toLocation()) }
+                        PlaceRow(Icons.Outlined.Place, p.name, p.address, dist) { pick(p.toLocation()) }
                     }
                     item { PlaceRow(Icons.Outlined.PushPin, "Set Location on Map", null, null) { pinMode = true } }
                 }

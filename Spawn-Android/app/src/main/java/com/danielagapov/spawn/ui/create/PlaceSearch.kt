@@ -39,15 +39,6 @@ object PlaceSearch {
         fetchSearchBox(url.toString())
     }
 
-    /** Empty query -> nearby spots to suggest, like the Figma list (cafes, restaurants, parks). */
-    suspend fun nearby(ctx: Context, near: Location?): List<Place> = withContext(Dispatchers.IO) {
-        if (near == null) return@withContext emptyList()
-        listOf("cafe", "restaurant", "park").flatMap { cat ->
-            val url = "https://api.mapbox.com/search/searchbox/v1/category/$cat?limit=3&proximity=${near.longitude},${near.latitude}&access_token=${token(ctx)}"
-            fetchSearchBox(url)
-        }.sortedBy { p -> FloatArray(1).also { Location.distanceBetween(near.latitude, near.longitude, p.latitude, p.longitude, it) }[0] }
-    }
-
     private fun fetchSearchBox(url: String): List<Place> = try {
         client.newCall(Request.Builder().url(url).build()).execute().use { r ->
             if (!r.isSuccessful) return emptyList()
