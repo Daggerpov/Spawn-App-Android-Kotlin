@@ -35,8 +35,8 @@ android {
         applicationId = "com.danielagapov.spawn"
         minSdk = 28
         targetSdk = 36
-        versionCode = 16
-        versionName = "1.0.13"
+        versionCode = 17
+        versionName = "1.0.14"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
