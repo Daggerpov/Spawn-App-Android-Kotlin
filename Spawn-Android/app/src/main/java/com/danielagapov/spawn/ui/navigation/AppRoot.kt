@@ -156,7 +156,10 @@ private fun OnboardingFlow(status: UserStatus?, isOAuthUser: Boolean) {
 internal fun linkFailureMessage(link: DeepLink, error: Throwable): String {
     val gone = (error is ApiException && (error.code == 404 || error.code == 410)) ||
         (error is SerializationException && link !is DeepLink.Profile)
+    // The server can also fail to load one particular activity (a 5xx for that id): say so in plain words, not "try again".
+    val unloadable = error is ApiException && error.code >= 500 && (link is DeepLink.PushActivity || link is DeepLink.Activity)
     return when {
+        unloadable -> "Couldn't load this activity. It may have been deleted or has ended."
         gone -> if (link is DeepLink.Profile) "This profile is no longer available" else "This activity was deleted or has ended"
         error.isNetworkFailure() -> "Couldn't open that link. Check your connection and try again."
         else -> "Couldn't open that link. Try again in a bit."
@@ -177,6 +180,8 @@ private fun MainScaffold(user: BaseUserDTO) {
     /** Profiles left behind by opening someone's profile from another profile (a mutual friend), so Back returns to them. */
     var profileBackStack by remember { mutableStateOf<List<BaseUserDTO>>(emptyList()) }
     LaunchedEffect(profileTarget) { if (profileTarget == null) profileBackStack = emptyList() }
+    /** Set by a tapped "feedback resolved" push; the Profile tab opens Your feedback and clears it. */
+    var openFeedbackHistory by remember { mutableStateOf(false) }
     val tabBar = LocalTabBarVisibility.current
 
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -224,6 +229,7 @@ private fun MainScaffold(user: BaseUserDTO) {
                     openActivity = a
                 }
                 DeepLink.PushFriends -> { profileTarget = null; openActivity = null; tab = Tab.Friends; friendsVm.load() }
+                DeepLink.PushFeedback -> { profileTarget = null; openActivity = null; openFeedbackHistory = true; tab = Tab.Profile }
                 is DeepLink.Profile -> {
                     val id = if (DeepLink.isUuid(l.key)) l.key else Spawn.api.resolveProfileShareCode(l.key).bodyOrThrow().id
                     openActivity = null
@@ -256,7 +262,10 @@ private fun MainScaffold(user: BaseUserDTO) {
             Tab.Map -> MapTab(homeVm.activities, onOpenActivity = { openActivity = it }, bottomPadding = bottomPad, selectedId = openActivity?.id)
             Tab.Activities -> CreateActivityFlow(createVm, onDone = { tab = Tab.Home }, bottomPadding = bottomPad)
             Tab.Friends -> FriendsTab(friendsVm, onOpenProfile = openProfile, bottomPadding = bottomPad)
-            Tab.Profile -> MyProfileTab(user, onOpenActivity = { openActivity = it }, bottomPadding = bottomPad)
+            Tab.Profile -> MyProfileTab(
+                user, onOpenActivity = { openActivity = it }, bottomPadding = bottomPad,
+                openFeedbackHistory = openFeedbackHistory, onFeedbackHistoryOpened = { openFeedbackHistory = false },
+            )
         }
         profileTarget?.let { p ->
             key(p.id) {

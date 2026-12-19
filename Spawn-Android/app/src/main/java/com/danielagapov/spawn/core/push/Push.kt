@@ -25,6 +25,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 object Push {
     const val CHANNEL_ID = "spawn_default"
     private const val TAG = "Push"
+
+    /** What this install can open from a push; the backend holds back pushes for features a device doesn't list. */
+    val FEATURES = listOf("feedback_history")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** The (userId, token) pair the backend last accepted, so repeated auth updates don't re-post. */
@@ -60,7 +63,7 @@ object Push {
     private fun register(userId: String, token: String) {
         if (registered == userId to token) return
         scope.launch {
-            runCatching { Spawn.api.registerDeviceToken(DeviceTokenDTO(token, "ANDROID", userId)).bodyOrThrow() }
+            runCatching { Spawn.api.registerDeviceToken(DeviceTokenDTO(token, "ANDROID", userId, FEATURES)).bodyOrThrow() }
                 .onSuccess { registered = userId to token }
                 .onFailure { Log.w(TAG, "Registering the push token failed", it) }
         }

@@ -38,6 +38,12 @@ class MainActivity : ComponentActivity() {
             if (granted) Push.syncToken()
         }
 
+    /** Re-sends the push token (with this install's features) if the launch-time registration didn't go through. */
+    override fun onStart() {
+        super.onStart()
+        Push.syncToken()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openFrom(intent)

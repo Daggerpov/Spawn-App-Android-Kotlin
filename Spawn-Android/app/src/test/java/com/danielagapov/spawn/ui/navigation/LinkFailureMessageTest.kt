@@ -24,8 +24,15 @@ class LinkFailureMessageTest {
         assertEquals("This profile is no longer available", linkFailureMessage(DeepLink.Profile(id), ApiException(404, "Not found")))
     }
 
-    @Test fun offlineAndServerErrorsStayRetryable() {
+    @Test fun activityTheServerCantLoadReadsAsDeletedOrEnded() {
+        val message = "Couldn't load this activity. It may have been deleted or has ended."
+        assertEquals(message, linkFailureMessage(push, ApiException(500, "boom")))
+        assertEquals(message, linkFailureMessage(DeepLink.Activity(id), ApiException(503, "down")))
+    }
+
+    @Test fun offlineAndProfileServerErrorsStayRetryable() {
         assertEquals("Couldn't open that link. Check your connection and try again.", linkFailureMessage(push, IOException("timeout")))
-        assertEquals("Couldn't open that link. Try again in a bit.", linkFailureMessage(push, ApiException(500, "boom")))
+        assertEquals("Couldn't open that link. Try again in a bit.", linkFailureMessage(DeepLink.Profile(id), ApiException(500, "boom")))
+        assertEquals("Couldn't open that link. Try again in a bit.", linkFailureMessage(push, ApiException(429, "slow down")))
     }
 }

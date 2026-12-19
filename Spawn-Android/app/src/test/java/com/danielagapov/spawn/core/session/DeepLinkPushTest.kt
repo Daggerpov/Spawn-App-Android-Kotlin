@@ -23,6 +23,11 @@ class DeepLinkPushTest {
         assertEquals(DeepLink.PushFriends, push("type" to "friend-accepted", "receiverId" to id))
     }
 
+    @Test fun feedbackResolvedOpensYourFeedback() {
+        assertEquals(DeepLink.PushFeedback, push("type" to "feedback_resolved", "feedbackId" to id))
+        assertEquals(DeepLink.PushFeedback, push("type" to "Feedback_Resolved"))
+    }
+
     @Test fun incompletePushesOpenNothing() {
         assertNull(push())
         assertNull(push("type" to "activity_invite"))

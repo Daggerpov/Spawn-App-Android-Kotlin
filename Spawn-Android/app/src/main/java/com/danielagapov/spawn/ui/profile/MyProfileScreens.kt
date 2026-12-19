@@ -95,19 +95,30 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 
-private enum class ProfilePage { Main, Edit, Settings, Account, Appearance, PushNotifications, ChangePassword, Blocked, Feedback, Calendar, Day }
+private enum class ProfilePage { Main, Edit, Settings, Account, Appearance, PushNotifications, ChangePassword, Blocked, Feedback, FeedbackHistory, Calendar, Day }
 
 /** Profile tab (Figma "Your Profile", "Edit Profile", "Settings & Preferences"). */
 @Composable
-fun MyProfileTab(user: BaseUserDTO, onOpenActivity: (FullFeedActivityDTO) -> Unit, bottomPadding: Dp, vm: MyProfileViewModel = viewModel()) {
+fun MyProfileTab(
+    user: BaseUserDTO,
+    onOpenActivity: (FullFeedActivityDTO) -> Unit,
+    bottomPadding: Dp,
+    /** A tapped "feedback resolved" push asks for Your feedback; [onFeedbackHistoryOpened] clears the request. */
+    openFeedbackHistory: Boolean = false,
+    onFeedbackHistoryOpened: () -> Unit = {},
+    vm: MyProfileViewModel = viewModel(),
+) {
     val context = LocalContext.current
     var page by rememberSaveable { mutableStateOf(ProfilePage.Main) }
     var dayBack by rememberSaveable { mutableStateOf(ProfilePage.Main) }
+    LaunchedEffect(openFeedbackHistory) {
+        if (openFeedbackHistory) { page = ProfilePage.FeedbackHistory; onFeedbackHistoryOpened() }
+    }
     LaunchedEffect(vm.toast) { vm.toast?.let { InAppBanners.success(it); vm.toast = null } }
     LaunchedEffect(vm.error) { vm.error?.let { InAppBanners.error(it); vm.error = null } }
     BackHandler(page != ProfilePage.Main) {
         page = when (page) {
-            ProfilePage.Account, ProfilePage.Appearance, ProfilePage.PushNotifications, ProfilePage.Blocked, ProfilePage.Feedback -> ProfilePage.Settings
+            ProfilePage.Account, ProfilePage.Appearance, ProfilePage.PushNotifications, ProfilePage.Blocked, ProfilePage.Feedback, ProfilePage.FeedbackHistory -> ProfilePage.Settings
             ProfilePage.ChangePassword -> ProfilePage.Account
             ProfilePage.Day -> dayBack
             else -> ProfilePage.Main
@@ -134,13 +145,20 @@ fun MyProfileTab(user: BaseUserDTO, onOpenActivity: (FullFeedActivityDTO) -> Uni
                 onAppearance = { page = ProfilePage.Appearance },
                 onPushNotifications = { page = ProfilePage.PushNotifications },
                 onFeedback = { page = ProfilePage.Feedback },
+                onFeedbackHistory = { page = ProfilePage.FeedbackHistory },
             )
             ProfilePage.Appearance -> AppearancePage(bottomPadding, onBack = { page = ProfilePage.Settings })
             ProfilePage.PushNotifications -> PushNotificationsPage(user.id, vm, bottomPadding) { page = ProfilePage.Settings }
             ProfilePage.Account -> AccountSettingsPage(vm, bottomPadding, onBack = { page = ProfilePage.Settings }, onChangePassword = { page = ProfilePage.ChangePassword })
             ProfilePage.ChangePassword -> ChangePasswordPage(vm, bottomPadding, onBack = { page = ProfilePage.Account })
             ProfilePage.Blocked -> BlockedUsersPage(vm, bottomPadding, onBack = { page = ProfilePage.Settings })
-            ProfilePage.Feedback -> FeedbackPage(vm, bottomPadding, onBack = { page = ProfilePage.Settings })
+            ProfilePage.Feedback -> FeedbackPage(
+                vm, bottomPadding, onBack = { page = ProfilePage.Settings },
+                onSeeFeedback = { page = ProfilePage.FeedbackHistory },
+            )
+            ProfilePage.FeedbackHistory -> FeedbackHistoryPage(
+                bottomPadding, onBack = { page = ProfilePage.Settings }, onSendFeedback = { page = ProfilePage.Feedback },
+            )
             ProfilePage.Calendar -> CalendarPage(vm, bottomPadding, onBack = { page = ProfilePage.Main }, onDay = { date, items -> openDay(date, items, ProfilePage.Calendar) })
             ProfilePage.Day -> DayActivitiesPage(vm, bottomPadding, onBack = { page = dayBack }, onOpenActivity = onOpenActivity)
         }
@@ -605,6 +623,7 @@ private fun SettingsPage(
     onAppearance: () -> Unit,
     onPushNotifications: () -> Unit,
     onFeedback: () -> Unit,
+    onFeedbackHistory: () -> Unit,
 ) {
     val c = SpawnTheme.colors
     val context = LocalContext.current
@@ -622,6 +641,7 @@ private fun SettingsPage(
         // Same two rows as iOS: feedback goes through the in-app form, not email.
         "Contact Us" to listOf(
             setting(Icons.Outlined.Feedback, "Send us feedback", onClick = onFeedback),
+            setting(Icons.Outlined.History, "Your feedback", onClick = onFeedbackHistory),
             setting(Icons.Outlined.StarRate, "Rate Spawn") {
                 open("market://details?id=${context.packageName}").onFailure { open("https://play.google.com/store/apps/details?id=${context.packageName}") }
             },
@@ -813,21 +833,27 @@ private fun SettingsRow(icon: ImageVector, label: String, danger: Boolean = fals
 /** iOS FeedbackView: type, message and an optional screenshot. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FeedbackPage(vm: MyProfileViewModel, bottomPadding: Dp, onBack: () -> Unit) {
+private fun FeedbackPage(vm: MyProfileViewModel, bottomPadding: Dp, onBack: () -> Unit, onSeeFeedback: () -> Unit) {
     val c = SpawnTheme.colors
     val context = LocalContext.current
     var type by rememberSaveable { mutableStateOf(FeedbackType.GENERAL_FEEDBACK) }
     var message by rememberSaveable { mutableStateOf("") }
     var image by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var sent by rememberSaveable { mutableStateOf(false) }
     // The system photo picker: no storage permission needed.
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) image = it }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         SubPageHeader("Send Feedback", onBack)
+        if (sent) {
+            FeedbackSentPanel(onSee = onSeeFeedback, onDone = onBack)
+            return@Column
+        }
         Column(
             Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
                 .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = bottomPadding + 16.dp),
         ) {
+            SettingsRow(Icons.Outlined.History, "Your feedback", onClick = onSeeFeedback)
             FieldLabel("Feedback Type")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(FeedbackType.BUG to "🐞 Bug", FeedbackType.FEATURE_REQUEST to "💡 Idea", FeedbackType.GENERAL_FEEDBACK to "💬 General").forEach { (t, l) ->
@@ -866,7 +892,7 @@ private fun FeedbackPage(vm: MyProfileViewModel, bottomPadding: Dp, onBack: () -
             }
             Spacer(Modifier.height(28.dp))
             PrimaryButton(
-                "Submit Feedback", { vm.sendFeedback(context, type, message, image, onDone = onBack) },
+                "Submit Feedback", { vm.sendFeedback(context, type, message, image, onDone = { message = ""; image = null; sent = true }) },
                 enabled = message.isNotBlank(), loading = vm.sendingFeedback,
             )
         }
