@@ -207,6 +207,10 @@ interface SpawnApi {
 
     @POST("feedback")
     suspend fun feedback(@Body body: FeedbackSubmissionDTO): Response<Unit>
+
+    /** The signed-in user's own feedback, newest first. */
+    @GET("feedback/mine")
+    suspend fun myFeedback(): Response<List<MyFeedbackDTO>>
     // endregion
 
     // region Notifications

@@ -189,6 +189,11 @@ sealed interface DeepLink {
         override val key = "friends"
     }
 
+    /** Tap on a "your feedback was resolved" push: opens Settings > Your feedback. */
+    data object PushFeedback : DeepLink {
+        override val key = "feedback"
+    }
+
     companion object {
         private val uuid = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
         fun isUuid(s: String) = uuid.matches(s)
@@ -201,6 +206,7 @@ sealed interface DeepLink {
         fun fromPush(data: (String) -> String?): DeepLink? {
             val type = data("type")?.trim()?.lowercase() ?: return null
             if (type.startsWith("friend")) return PushFriends
+            if (type == "feedback_resolved") return PushFeedback
             val activityId = data("activityId")?.trim()?.takeIf(::isUuid) ?: return null
             return when (type) {
                 "new_comment", "chat" -> PushActivity(activityId, chat = true)

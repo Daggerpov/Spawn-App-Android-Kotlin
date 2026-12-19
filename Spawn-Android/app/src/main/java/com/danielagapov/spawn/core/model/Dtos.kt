@@ -374,7 +374,33 @@ data class FeedbackSubmissionDTO(
 )
 
 @Serializable
-data class DeviceTokenDTO(val token: String, val deviceType: String, val userId: String? = null)
+enum class FeedbackStatus { PENDING, IN_PROGRESS, RESOLVED }
+
+/** One of the signed-in user's own submissions, from GET feedback/mine (newest first). */
+@Serializable
+data class MyFeedbackDTO(
+    val id: String,
+    val type: FeedbackType = FeedbackType.GENERAL_FEEDBACK,
+    val message: String = "",
+    val status: FeedbackStatus = FeedbackStatus.PENDING,
+    /** Already sanitized by the backend (no PR links); [com.danielagapov.spawn.ui.profile.cleanResolutionNote] re-checks. */
+    val resolutionComment: String? = null,
+    val imageUrl: String? = null,
+    val submittedAt: String? = null,
+    val resolvedAt: String? = null,
+)
+
+/**
+ * [features] tells the backend what this install can open, so it only sends pushes the app can handle
+ * (e.g. "feedback_history" for feedback_resolved). Sent explicitly because SpawnJson doesn't encode defaults.
+ */
+@Serializable
+data class DeviceTokenDTO(
+    val token: String,
+    val deviceType: String,
+    val userId: String? = null,
+    val features: List<String>? = null,
+)
 
 @Serializable
 data class NotificationPreferencesDTO(
