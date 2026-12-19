@@ -49,6 +49,7 @@ import com.danielagapov.spawn.ui.components.EmptyState
 import com.danielagapov.spawn.ui.components.PrimaryButton
 import com.danielagapov.spawn.ui.theme.SpawnTheme
 import kotlinx.coroutines.launch
+import kotlinx.serialization.SerializationException
 
 @Composable
 fun AppRoot() {
@@ -148,12 +149,18 @@ private fun OnboardingFlow(status: UserStatus?, isOAuthUser: Boolean) {
     }
 }
 
-/** What to tell the user when a share or push link can't be opened: gone, offline, or something else. */
-private fun linkFailureMessage(link: DeepLink, error: Throwable): String = when {
-    error is ApiException && (error.code == 404 || error.code == 410) ->
-        if (link is DeepLink.Profile) "This profile is no longer available" else "This activity is no longer available"
-    error.isNetworkFailure() -> "Couldn't open that link. Check your connection and try again."
-    else -> "Couldn't open that link. Try again in a bit."
+/**
+ * What to tell the user when a share or push link can't be opened: gone, offline, or something else.
+ * An activity that was deleted or has ended answers 404 (older backends sent 200 with `[]`, which fails to decode).
+ */
+internal fun linkFailureMessage(link: DeepLink, error: Throwable): String {
+    val gone = (error is ApiException && (error.code == 404 || error.code == 410)) ||
+        (error is SerializationException && link !is DeepLink.Profile)
+    return when {
+        gone -> if (link is DeepLink.Profile) "This profile is no longer available" else "This activity was deleted or has ended"
+        error.isNetworkFailure() -> "Couldn't open that link. Check your connection and try again."
+        else -> "Couldn't open that link. Try again in a bit."
+    }
 }
 
 @Composable
